@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Build & exports
+dist/
+*.zip
+
+# Local workspace instructions & session memory (kept local)
+AGENTS.md
+MEMORY.md

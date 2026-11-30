@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KeyPulse Browser Source Overlay</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    background: transparent;
+  }
+</style>
+</head>
+<body>
+<canvas id="overlay"></canvas>
+<script type="module">
+import {
+  DOM_CODE_TO_SCANCODE,
+  THEMES,
+  buildLayoutConfig,
+  buildPackedAtlas,
+  composeFrame,
+  resolvePreset,
+} from "./js/keypulse-engine.js";
+
+const WHEEL_HOLD_MS = 150;
+const params = new URLSearchParams(window.location.search);
+
+function numParam(name, fallback, min, max) {
+  const raw = params.get(name);
+  if (raw === null || raw === "") return fallback;
+  const val = Number(raw);
+  if (!Number.isFinite(val)) return fallback;
+  return Math.min(max, Math.max(min, val));
+}
+
+function parseZones(preset) {
+  if (!preset.isFullFamily) return undefined;
+  if (!params.has("zones")) return preset.defaultZones;
+  const set = new Set(
+    (params.get("zones") || "")
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  );
+  return {
+    fn: set.has("fn"),
+    nav: set.has("nav"),
+    num: set.has("num"),
+    mouse: set.has("mouse"),
+  };
+}
+
+function parseHiddenKeys() {
+  const raw = params.get("hide") || "";
+  return new Set(
+    raw
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  );
+}
+
+function parseCustomLabels() {
+  const out = {};
+  const raw = params.get("labels") || "";
+  for (const part of raw.split(",")) {
+    if (!part) continue;
+    const idx = part.indexOf(":");
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim().toLowerCase();
+    const val = part.slice(idx + 1).trim().slice(0, 12);
+    if (key && val) out[key] = val;
+  }
+  return out;
+}
+
+const preset = resolvePreset(params.get("layout"));
+const built = buildLayoutConfig(preset, {
+  zones: parseZones(preset),
+  hiddenKeys: parseHiddenKeys(),
+  customLabels: parseCustomLabels(),
+});
+const cfg = built.config;
+
+const themeId = params.get("theme") || "obsidian";
+const baseTheme = THEMES[themeId] || THEMES.obsidian;
+const themeConfig = {
+  theme: baseTheme.id,
+  keySurface: params.get("keySurface") || baseTheme.keySurface,
+  keyText: params.get("keyText") || baseTheme.keyText,
+  accent: params.get("accent") || baseTheme.accent,
+  pressedText: params.get("pressedText") || baseTheme.pressedText,
+  border: params.get("border") || baseTheme.border,
+  radius: numParam("radius", 10, 4, 14),
+  opacity: numParam("opacity", 100, 50, 100) / 100,
+};
+
+const sens = numParam("sens", 20, 1, 500);
+const deadzone = numParam("deadzone", 1, 0, 500);
+const decayMs = numParam("decay", 110, 20, 1000);
+const scale = numParam("scale", 1, 0.25, 4);
+const forceDemo = params.get("demo") === "1";
+
+const canvas = document.getElementById("overlay");
+const ctx = canvas.getContext("2d", { alpha: true });
+canvas.width = Math.round(cfg.overlay_width * scale);
+canvas.height = Math.round(cfg.overlay_height * scale);
+canvas.style.width = `${cfg.overlay_width * scale}px`;
+canvas.style.height = `${cfg.overlay_height * scale}px`;
+
+const atlasCanvas = buildPackedAtlas(cfg, themeConfig);
+
+const state = {
+  keys: new Set(),
+  mouse: new Set(),
+  wheelDir: null,
+  wheelSeq: 0,
+  wheelTime: 0,
+  wheelActive: false,
+  pendingDx: 0,
+  pendingDy: 0,
+  dotX: 0,
+  dotY: 0,
+};
+
+let dirty = true;
+let lastTs = performance.now();
+let lastPtr = null;
+
+function clamp(v, min, max) {
+  return v < min ? min : (v > max ? max : v);
+}
+
+function attachBrowserDemoInput() {
+  window.addEventListener("keydown", (e) => {
+    const code = DOM_CODE_TO_SCANCODE[e.code];
+    if (!code) return;
+    if (!state.keys.has(code)) {
+      state.keys.add(code);
+      dirty = true;
+    }
+  });
+  window.addEventListener("keyup", (e) => {
+    const code = DOM_CODE_TO_SCANCODE[e.code];
+    if (!code) return;
+    if (state.keys.delete(code)) dirty = true;
+  });
+  window.addEventListener("mousedown", (e) => {
+    const map = { 0: 1, 1: 3, 2: 2, 3: 4, 4: 5 };
+    const btn = map[e.button];
+    if (btn && !state.mouse.has(btn)) {
+      state.mouse.add(btn);
+      dirty = true;
+    }
+  });
+  window.addEventListener("mouseup", (e) => {
+    const map = { 0: 1, 1: 3, 2: 2, 3: 4, 4: 5 };
+    const btn = map[e.button];
+    if (btn && state.mouse.delete(btn)) dirty = true;
+  });
+  window.addEventListener("wheel", (e) => {
+    if (e.deltaY === 0) return;
+    state.wheelDir = e.deltaY < 0 ? "up" : "down";
+    state.wheelTime = performance.now();
+    dirty = true;
+  }, { passive: true });
+  window.addEventListener("mousemove", (e) => {
+    let dx = e.movementX || 0;
+    let dy = e.movementY || 0;
+    if (dx === 0 && dy === 0 && lastPtr) {
+      dx = e.clientX - lastPtr.x;
+      dy = e.clientY - lastPtr.y;
+    }
+    lastPtr = { x: e.clientX, y: e.clientY };
+    state.pendingDx += dx;
+    state.pendingDy += dy;
+    dirty = true;
+  }, { passive: true });
+  window.addEventListener("blur", () => {
+    state.keys.clear();
+    state.mouse.clear();
+    dirty = true;
+  });
+}
+
+function connectBridge() {
+  const isLocalHost = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost";
+  if (forceDemo || !isLocalHost) {
+    attachBrowserDemoInput();
+    return;
+  }
+  fetch("/api/info", { cache: "no-store" })
+    .then((r) => {
+      if (!r.ok) throw new Error("No local bridge");
+      const es = new EventSource("/events");
+      es.onmessage = (ev) => {
+        try {
+          const data = JSON.parse(ev.data);
+          state.keys = new Set(Array.isArray(data.keys) ? data.keys : []);
+          state.mouse = new Set(Array.isArray(data.mouse) ? data.mouse : []);
+          if (typeof data.wheel_seq === "number" && data.wheel_seq !== state.wheelSeq) {
+            state.wheelSeq = data.wheel_seq;
+            state.wheelDir = data.wheel || null;
+            state.wheelTime = performance.now();
+          }
+          if (typeof data.dx === "number") state.pendingDx += data.dx;
+          if (typeof data.dy === "number") state.pendingDy += data.dy;
+          dirty = true;
+        } catch {
+          // ignore malformed SSE packet
+        }
+      };
+    })
+    .catch(() => {
+      attachBrowserDemoInput();
+    });
+}
+
+function tick(now) {
+  const dt = Math.min(100, Math.max(1, now - lastTs));
+  lastTs = now;
+
+  let fdx = state.pendingDx;
+  let fdy = state.pendingDy;
+  state.pendingDx = 0;
+  state.pendingDy = 0;
+
+  if (Math.abs(fdx) < deadzone) fdx = 0;
+  if (Math.abs(fdy) < deadzone) fdy = 0;
+
+  if (fdx !== 0 || fdy !== 0) {
+    const tx = clamp(fdx / sens, -1, 1);
+    const ty = clamp(fdy / sens, -1, 1);
+    state.dotX += (tx - state.dotX) * 0.72;
+    state.dotY += (ty - state.dotY) * 0.72;
+    dirty = true;
+  } else if (state.dotX !== 0 || state.dotY !== 0) {
+    const factor = Math.exp(-dt / decayMs);
+    state.dotX *= factor;
+    state.dotY *= factor;
+    if (Math.abs(state.dotX) < 0.005) state.dotX = 0;
+    if (Math.abs(state.dotY) < 0.005) state.dotY = 0;
+    dirty = true;
+  }
+
+  state.wheelActive = Boolean(state.wheelDir && (now - state.wheelTime < WHEEL_HOLD_MS));
+  if (state.wheelDir && !state.wheelActive) {
+    state.wheelDir = null;
+    dirty = true;
+  }
+
+  if (dirty) {
+    dirty = state.wheelActive || state.dotX !== 0 || state.dotY !== 0;
+    composeFrame(ctx, atlasCanvas, cfg, state, { scale });
+  }
+
+  requestAnimationFrame(tick);
+}
+
+composeFrame(ctx, atlasCanvas, cfg, state, { scale });
+connectBridge();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

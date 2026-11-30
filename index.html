@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
+<script>
+try {
+  const saved = localStorage.getItem("keypulse-color-scheme");
+  if (saved === "light" || saved === "dark") {
+    document.querySelector('meta[name="color-scheme"]').content = saved;
+  }
+} catch {}
+</script>
+<title>KeyPulse | Open-Source Input Overlay Studio</title>
+<link rel="stylesheet" href="./css/studio.css" />
+</head>
+<body>
+<a href="#main-workbench" class="skip-link visually-hidden">Skip to workbench</a>
+
+<div class="page-shell">
+  <header class="topbar">
+    <div class="brand-group">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+          <rect x="2.5" y="2.5" width="19" height="19" rx="5" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M5.5 12H8.5L10.5 7.5L13.5 16.5L15.8 11H18.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="brand-title">KeyPulse</h1>
+        <p class="brand-sub">Customizable 104-Key Full-Size &amp; Gaming Input Overlay Studio</p>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <div id="modeBadge" class="status-pill" data-mode="loading">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="modeLabel">Checking Bridge...</span>
+      </div>
+
+      <div class="segmented" role="group" aria-label="Studio color scheme">
+        <button type="button" class="seg-btn" data-scheme="system" aria-pressed="true">System</button>
+        <button type="button" class="seg-btn" data-scheme="light" aria-pressed="false">Light</button>
+        <button type="button" class="seg-btn" data-scheme="dark" aria-pressed="false">Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-workbench" tabindex="-1" class="col-stack">
+    <section id="stage" class="card" aria-labelledby="stageHeading">
+      <div class="card-head">
+        <h2 id="stageHeading">Live Preview</h2>
+        <div class="toolbar">
+          <div class="segmented" role="group" aria-label="Stage view">
+            <button type="button" class="seg-btn" data-view="overlay" aria-pressed="true">Overlay</button>
+            <button type="button" class="seg-btn" data-view="atlas" aria-pressed="false">Sprite Atlas</button>
+          </div>
+          <div class="segmented" role="group" aria-label="Stage backdrop">
+            <button type="button" class="seg-btn" data-backdrop="dark" aria-pressed="true">Dark</button>
+            <button type="button" class="seg-btn" data-backdrop="light" aria-pressed="false">Light</button>
+            <button type="button" class="seg-btn" data-backdrop="checker" aria-pressed="false">Alpha</button>
+          </div>
+          <button type="button" id="customizeBtn" class="btn" aria-pressed="false">Customize Keys</button>
+          <button type="button" id="simBtn" class="btn" aria-pressed="false">Simulate Input</button>
+        </div>
+      </div>
+
+      <div id="stageBox" class="stage-box" data-backdrop="dark">
+        <p id="stageState" class="stage-state">Rendering overlay canvas...</p>
+        <canvas id="stageCanvas" hidden></canvas>
+        <canvas id="atlasPreviewCanvas" hidden></canvas>
+      </div>
+
+      <div id="keyEditorBar" class="key-editor-bar" hidden>
+        <span id="selectedKeyChip" class="key-editor-selected">Click any key above to edit</span>
+        <div class="key-label-group">
+          <label class="field-label" for="keyLabelInput">Custom Label</label>
+          <input id="keyLabelInput" class="key-label-input" type="text" maxlength="12" placeholder="Select a key" disabled />
+        </div>
+        <button type="button" id="toggleHideKeyBtn" class="btn" disabled>Hide Key</button>
+        <button type="button" id="resetCustomKeysBtn" class="btn">Reset Custom Keys</button>
+      </div>
+
+      <p id="stageHint" class="hint-bar">
+        Press any key on your keyboard, or move, click, and scroll the mouse inside this preview. Enable Customize Keys to rename or hide individual keys.
+      </p>
+    </section>
+
+    <div class="controls-grid">
+      <div class="col-stack">
+        <section class="card" aria-labelledby="layoutHeading">
+          <div class="card-head">
+            <h2 id="layoutHeading">Layout Preset</h2>
+          </div>
+          <div id="presetList" class="preset-list"></div>
+        </section>
+
+        <section id="zonesCard" class="card" aria-labelledby="zonesHeading">
+          <div class="card-head">
+            <h2 id="zonesHeading">Keyboard Zones</h2>
+          </div>
+          <div class="zones-grid">
+            <label class="zone-toggle" for="zoneFn">
+              <input id="zoneFn" type="checkbox" checked />
+              <span>Function Row (F1-F12)</span>
+            </label>
+            <label class="zone-toggle" for="zoneNav">
+              <input id="zoneNav" type="checkbox" checked />
+              <span>Nav &amp; Arrows</span>
+            </label>
+            <label class="zone-toggle" for="zoneNum">
+              <input id="zoneNum" type="checkbox" checked />
+              <span>Numpad</span>
+            </label>
+            <label class="zone-toggle" for="zoneMouse">
+              <input id="zoneMouse" type="checkbox" />
+              <span>Attach Mouse</span>
+            </label>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="exportHeading">
+          <div class="card-head">
+            <h2 id="exportHeading">Export &amp; Browser Source</h2>
+            <a id="standaloneLink" class="btn" href="./overlay.html?demo=1" target="_blank" rel="noopener">Open Standalone Overlay</a>
+          </div>
+
+          <div class="export-actions">
+            <button type="button" id="downloadZipBtn" class="btn btn-primary">Download OBS Pack (.zip)</button>
+            <button type="button" id="downloadPngBtn" class="btn">Download Atlas (.png)</button>
+            <button type="button" id="downloadJsonBtn" class="btn">Download Layout (.json)</button>
+          </div>
+
+          <div class="url-panel">
+            <label class="field-label" for="browserUrl">Streamlabs Desktop / OBS Browser Source URL</label>
+            <div class="url-row">
+              <input id="browserUrl" class="url-input" type="text" readonly />
+              <button type="button" id="copyUrlBtn" class="btn">Copy URL</button>
+            </div>
+            <div class="meta-chips">
+              <span class="chip">Width: <strong id="metaWidth">1150</strong> px</span>
+              <span class="chip">Height: <strong id="metaHeight">328</strong> px</span>
+              <span class="chip">FPS: <strong>60</strong></span>
+              <span class="chip" id="privChip">Privilege: <strong>Browser Mode</strong></span>
+            </div>
+            <p id="bridgeNote" class="hint-bar">
+              Static web demo uses browser focus events. Run <code>start-keypulse.bat</code> locally on Windows for global in-game Raw Input capture.
+            </p>
+          </div>
+
+          <p id="statusFeedback" class="live-feedback" role="status" aria-live="polite"></p>
+        </section>
+      </div>
+
+      <div class="col-stack">
+        <section class="card" aria-labelledby="themeHeading">
+          <div class="card-head">
+            <h2 id="themeHeading">Theme &amp; Custom Colors</h2>
+            <button type="button" id="resetThemeBtn" class="btn">Reset Theme</button>
+          </div>
+          <div id="themeGrid" class="theme-grid"></div>
+          <div id="colorGrid" class="color-grid"></div>
+          <div class="contrast-row">
+            <span class="chip" id="idleContrastChip">Idle Text Contrast: <strong>--</strong></span>
+            <span class="chip" id="activeContrastChip">Active Text Contrast: <strong>--</strong></span>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="physicsHeading">
+          <div class="card-head">
+            <h2 id="physicsHeading">Geometry &amp; Mouse</h2>
+          </div>
+          <div class="slider-grid">
+            <div class="slider-field">
+              <div class="slider-top">
+                <label for="radiusRange">Corner Radius</label>
+                <output id="radiusOut" for="radiusRange">10 px</output>
+              </div>
+              <input id="radiusRange" type="range" min="4" max="14" step="1" value="10" />
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-top">
+                <label for="opacityRange">Opacity</label>
+                <output id="opacityOut" for="opacityRange">100%</output>
+              </div>
+              <input id="opacityRange" type="range" min="50" max="100" step="5" value="100" />
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-top">
+                <label for="sensRange">Mouse Sensitivity</label>
+                <output id="sensOut" for="sensRange">20</output>
+              </div>
+              <input id="sensRange" type="range" min="5" max="80" step="1" value="20" />
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-top">
+                <label for="deadRange">Mouse Deadzone</label>
+                <output id="deadOut" for="deadRange">1</output>
+              </div>
+              <input id="deadRange" type="range" min="0" max="15" step="1" value="1" />
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-top">
+                <label for="decayRange">Dot Return Decay</label>
+                <output id="decayOut" for="decayRange">110 ms</output>
+              </div>
+              <input id="decayRange" type="range" min="40" max="300" step="10" value="110" />
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <section id="architecture" class="arch-section" aria-labelledby="archHeading">
+    <h2 id="archHeading">How KeyPulse Works</h2>
+    <div class="arch-grid">
+      <article class="arch-item">
+        <h3>Read-Only 104-Key Raw Input</h3>
+        <p>Uses Windows <code>RegisterRawInputDevices</code> with <code>RIDEV_INPUTSINK</code> in Python stdlib <code>ctypes</code> for all 104 ANSI scan codes and mouse inputs without global hooks.</p>
+      </article>
+      <article class="arch-item">
+        <h3>Dynamic 3 px Shelf Atlas Packer</h3>
+        <p>Packs every visible key and custom label into a crisp RGBA sprite sheet clipped to exact bounds so normal, pressed, and scroll wheel states match <code>input-overlay</code> v5.0.6.</p>
+      </article>
+      <article class="arch-item">
+        <h3>Zero-Dependency OBS Pack ZIP</h3>
+        <p>Exports your customized PNG texture and clean JSON layout configurations directly in the browser using a pure JavaScript CRC32 STORE ZIP builder.</p>
+      </article>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <span>KeyPulse · MIT License · Copyright Dawnistrator</span>
+    <nav class="footer-links" aria-label="Secondary links">
+      <a href="#stage">Preview Stage</a>
+      <a href="#architecture">Architecture</a>
+      <a href="./overlay.html?demo=1" target="_blank" rel="noopener">Standalone Overlay</a>
+    </nav>
+  </footer>
+</div>
+
+<script type="module" src="./js/studio.js"></script>
+</body>
+</html>

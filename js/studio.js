@@ -1,0 +1,927 @@
+import {
+  DOM_CODE_TO_SCANCODE,
+  PRESETS,
+  THEMES,
+  buildLayoutConfig,
+  buildPackedAtlas,
+  cleanObsConfig,
+  composeFrame,
+  contrastRatio,
+  normalizeHex,
+  packPresetFamily,
+} from "./keypulse-engine.js";
+import { buildZip } from "./zip-builder.js";
+
+const WHEEL_HOLD_MS = 150;
+const STORAGE_SCHEME_KEY = "keypulse-color-scheme";
+
+const COLOR_FIELDS = [
+  { key: "keySurface", label: "Key Surface" },
+  { key: "keyText", label: "Idle Text" },
+  { key: "accent", label: "Active Accent" },
+  { key: "pressedText", label: "Active Text" },
+  { key: "border", label: "Border" },
+];
+
+const state = {
+  preset: PRESETS[0],
+  zones: { ...PRESETS[0].defaultZones },
+  hiddenKeys: new Set(),
+  customLabels: {},
+  customizeMode: false,
+  selectedKeyId: null,
+  themeId: "obsidian",
+  colors: {
+    keySurface: THEMES.obsidian.keySurface,
+    keyText: THEMES.obsidian.keyText,
+    accent: THEMES.obsidian.accent,
+    pressedText: THEMES.obsidian.pressedText,
+    border: THEMES.obsidian.border,
+  },
+  radius: 10,
+  opacity: 100,
+  sens: 20,
+  deadzone: 1,
+  decay: 110,
+  view: "overlay",
+  backdrop: "dark",
+  simulating: false,
+  bridgeMode: "loading",
+  isAdmin: false,
+  bridgePort: 16899,
+};
+
+const inputState = {
+  keys: new Set(),
+  mouse: new Set(),
+  wheelDir: null,
+  wheelSeq: 0,
+  wheelTime: 0,
+  wheelActive: false,
+  pendingDx: 0,
+  pendingDy: 0,
+  dotX: 0,
+  dotY: 0,
+};
+
+const els = {
+  modeBadge: document.getElementById("modeBadge"),
+  modeLabel: document.getElementById("modeLabel"),
+  stageBox: document.getElementById("stageBox"),
+  stageState: document.getElementById("stageState"),
+  stageCanvas: document.getElementById("stageCanvas"),
+  atlasCanvas: document.getElementById("atlasPreviewCanvas"),
+  customizeBtn: document.getElementById("customizeBtn"),
+  simBtn: document.getElementById("simBtn"),
+  keyEditorBar: document.getElementById("keyEditorBar"),
+  selectedKeyChip: document.getElementById("selectedKeyChip"),
+  keyLabelInput: document.getElementById("keyLabelInput"),
+  toggleHideKeyBtn: document.getElementById("toggleHideKeyBtn"),
+  resetCustomKeysBtn: document.getElementById("resetCustomKeysBtn"),
+  presetList: document.getElementById("presetList"),
+  zonesCard: document.getElementById("zonesCard"),
+  zoneFn: document.getElementById("zoneFn"),
+  zoneNav: document.getElementById("zoneNav"),
+  zoneNum: document.getElementById("zoneNum"),
+  zoneMouse: document.getElementById("zoneMouse"),
+  themeGrid: document.getElementById("themeGrid"),
+  colorGrid: document.getElementById("colorGrid"),
+  resetThemeBtn: document.getElementById("resetThemeBtn"),
+  idleContrastChip: document.getElementById("idleContrastChip"),
+  activeContrastChip: document.getElementById("activeContrastChip"),
+  radiusRange: document.getElementById("radiusRange"),
+  opacityRange: document.getElementById("opacityRange"),
+  sensRange: document.getElementById("sensRange"),
+  deadRange: document.getElementById("deadRange"),
+  decayRange: document.getElementById("decayRange"),
+  radiusOut: document.getElementById("radiusOut"),
+  opacityOut: document.getElementById("opacityOut"),
+  sensOut: document.getElementById("sensOut"),
+  deadOut: document.getElementById("deadOut"),
+  decayOut: document.getElementById("decayOut"),
+  browserUrl: document.getElementById("browserUrl"),
+  copyUrlBtn: document.getElementById("copyUrlBtn"),
+  standaloneLink: document.getElementById("standaloneLink"),
+  metaWidth: document.getElementById("metaWidth"),
+  metaHeight: document.getElementById("metaHeight"),
+  privChip: document.getElementById("privChip"),
+  bridgeNote: document.getElementById("bridgeNote"),
+  downloadZipBtn: document.getElementById("downloadZipBtn"),
+  downloadPngBtn: document.getElementById("downloadPngBtn"),
+  downloadJsonBtn: document.getElementById("downloadJsonBtn"),
+  statusFeedback: document.getElementById("statusFeedback"),
+};
+
+const stageCtx = els.stageCanvas.getContext("2d", { alpha: true });
+let builtLayout = null;
+let atlasBuffer = null;
+let dirty = true;
+let lastTs = performance.now();
+let lastPtr = null;
+let simTimer = null;
+let simStep = 0;
+
+function announce(msg) {
+  els.statusFeedback.textContent = msg;
+}
+
+function clamp(v, min, max) {
+  return v < min ? min : (v > max ? max : v);
+}
+
+// --- Studio Color Scheme Toggle ---
+
+function getStoredScheme() {
+  try {
+    const val = localStorage.getItem(STORAGE_SCHEME_KEY);
+    return val === "light" || val === "dark" ? val : "system";
+  } catch {
+    return "system";
+  }
+}
+
+function applyScheme(scheme, persist = true) {
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  const resolved = scheme === "light" || scheme === "dark" ? scheme : "light dark";
+  if (meta) meta.content = resolved;
+
+  if (persist) {
+    try {
+      if (scheme === "system") {
+        localStorage.removeItem(STORAGE_SCHEME_KEY);
+      } else {
+        localStorage.setItem(STORAGE_SCHEME_KEY, scheme);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  for (const btn of document.querySelectorAll(".seg-btn[data-scheme]")) {
+    btn.setAttribute("aria-pressed", String(btn.dataset.scheme === scheme));
+  }
+}
+
+function initColorScheme() {
+  applyScheme(getStoredScheme(), false);
+  for (const btn of document.querySelectorAll(".seg-btn[data-scheme]")) {
+    btn.addEventListener("click", () => applyScheme(btn.dataset.scheme, true));
+  }
+  window.addEventListener("storage", (e) => {
+    if (e.key === STORAGE_SCHEME_KEY) applyScheme(getStoredScheme(), false);
+  });
+}
+
+// --- Layout, Packing & URL Sync ---
+
+function currentThemeConfig() {
+  return {
+    theme: state.themeId,
+    ...state.colors,
+    radius: state.radius,
+    opacity: state.opacity / 100,
+  };
+}
+
+function customOptions() {
+  return {
+    zones: state.preset.isFullFamily ? state.zones : undefined,
+    hiddenKeys: state.hiddenKeys,
+    customLabels: state.customLabels,
+  };
+}
+
+function rebuildLayoutAndAtlas() {
+  builtLayout = buildLayoutConfig(state.preset, customOptions());
+  const cfg = builtLayout.config;
+
+  els.stageCanvas.width = cfg.overlay_width;
+  els.stageCanvas.height = cfg.overlay_height;
+  els.stageCanvas.style.width = `${cfg.overlay_width}px`;
+  els.stageCanvas.style.height = `${cfg.overlay_height}px`;
+  els.metaWidth.textContent = String(cfg.overlay_width);
+  els.metaHeight.textContent = String(cfg.overlay_height);
+
+  atlasBuffer = buildPackedAtlas(cfg, currentThemeConfig(), els.atlasCanvas);
+  dirty = true;
+  updateContrastReadout();
+  syncZonesUI();
+  syncSelectedKeyBar();
+  refreshUrls();
+}
+
+function updateContrastReadout() {
+  const idleR = contrastRatio(state.colors.keySurface, state.colors.keyText);
+  const activeR = contrastRatio(state.colors.accent, state.colors.pressedText);
+  const fmt = (r) => `${r.toFixed(1)}:1 (${r >= 4.5 ? "AA" : "Low"})`;
+  els.idleContrastChip.innerHTML = `Idle Text Contrast: <strong>${fmt(idleR)}</strong>`;
+  els.activeContrastChip.innerHTML = `Active Text Contrast: <strong>${fmt(activeR)}</strong>`;
+}
+
+function syncZonesUI() {
+  const isFull = state.preset.isFullFamily;
+  els.zonesCard.hidden = !isFull;
+  if (!isFull) return;
+  els.zoneFn.checked = Boolean(state.zones.fn);
+  els.zoneNav.checked = Boolean(state.zones.nav);
+  els.zoneNum.checked = Boolean(state.zones.num);
+  els.zoneMouse.checked = Boolean(state.zones.mouse);
+}
+
+function encodeCustomLabels() {
+  const entries = [];
+  for (const [k, v] of Object.entries(state.customLabels)) {
+    const cleanVal = String(v).replace(/[,:]/g, "").trim();
+    if (cleanVal) entries.push(`${k}:${cleanVal}`);
+  }
+  return entries.join(",");
+}
+
+function buildOverlayQuery(forDemo) {
+  const q = new URLSearchParams();
+  q.set("layout", state.preset.filename);
+
+  if (state.preset.isFullFamily) {
+    const def = state.preset.defaultZones;
+    const sameAsDefault =
+      state.zones.fn === def.fn &&
+      state.zones.nav === def.nav &&
+      state.zones.num === def.num &&
+      state.zones.mouse === def.mouse;
+    if (!sameAsDefault) {
+      const activeZones = ["fn", "nav", "num", "mouse"].filter((z) => state.zones[z]);
+      q.set("zones", activeZones.join(","));
+    }
+  }
+
+  if (state.hiddenKeys.size > 0) {
+    q.set("hide", Array.from(state.hiddenKeys).sort().join(","));
+  }
+
+  const labelStr = encodeCustomLabels();
+  if (labelStr) {
+    q.set("labels", labelStr);
+  }
+
+  q.set("theme", state.themeId);
+  const base = THEMES[state.themeId];
+  for (const field of COLOR_FIELDS) {
+    if (state.colors[field.key] !== base[field.key]) {
+      q.set(field.key, state.colors[field.key]);
+    }
+  }
+  if (state.radius !== 10) q.set("radius", String(state.radius));
+  if (state.opacity !== 100) q.set("opacity", String(state.opacity));
+  if (state.sens !== 20) q.set("sens", String(state.sens));
+  if (state.deadzone !== 1) q.set("deadzone", String(state.deadzone));
+  if (state.decay !== 110) q.set("decay", String(state.decay));
+  if (forDemo) q.set("demo", "1");
+  return q.toString();
+}
+
+function refreshUrls() {
+  const bridgeOrigin = state.bridgeMode === "bridge"
+    ? window.location.origin
+    : `http://127.0.0.1:${state.bridgePort}`;
+  els.browserUrl.value = `${bridgeOrigin}/overlay.html?${buildOverlayQuery(false)}`;
+  els.standaloneLink.href = `./overlay.html?${buildOverlayQuery(state.bridgeMode !== "bridge")}`;
+}
+
+function updateViewMode() {
+  const isAtlas = state.view === "atlas";
+  els.stageCanvas.hidden = isAtlas;
+  els.atlasCanvas.hidden = !isAtlas;
+  for (const btn of document.querySelectorAll(".seg-btn[data-view]")) {
+    btn.setAttribute("aria-pressed", String(btn.dataset.view === state.view));
+  }
+  dirty = true;
+}
+
+function updateBackdrop(backdrop) {
+  state.backdrop = backdrop;
+  els.stageBox.dataset.backdrop = backdrop;
+  for (const btn of document.querySelectorAll(".seg-btn[data-backdrop]")) {
+    btn.setAttribute("aria-pressed", String(btn.dataset.backdrop === backdrop));
+  }
+}
+
+// --- Interactive Key Customizer ---
+
+function syncSelectedKeyBar() {
+  els.keyEditorBar.hidden = !state.customizeMode;
+  els.customizeBtn.setAttribute("aria-pressed", String(state.customizeMode));
+  els.stageCanvas.dataset.customize = String(state.customizeMode);
+
+  if (!state.customizeMode || !builtLayout) return;
+
+  const ctrl = builtLayout.allControls.find((c) => c.id === state.selectedKeyId);
+  if (!ctrl) {
+    state.selectedKeyId = null;
+    els.selectedKeyChip.textContent = "Click any key above to edit";
+    els.keyLabelInput.value = "";
+    els.keyLabelInput.disabled = true;
+    els.toggleHideKeyBtn.disabled = true;
+    els.toggleHideKeyBtn.textContent = "Hide Key";
+    return;
+  }
+
+  els.selectedKeyChip.textContent = `Key: ${ctrl.id.toUpperCase()}${ctrl.hidden ? " (Hidden)" : ""}`;
+  els.keyLabelInput.disabled = false;
+  els.keyLabelInput.value = state.customLabels[ctrl.id] ?? ctrl.label;
+  els.toggleHideKeyBtn.disabled = false;
+  els.toggleHideKeyBtn.textContent = ctrl.hidden ? "Show Key" : "Hide Key";
+}
+
+function handleStageCanvasClick(e) {
+  if (!state.customizeMode || !builtLayout) return;
+  const rect = els.stageCanvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+
+  const scaleX = els.stageCanvas.width / rect.width;
+  const scaleY = els.stageCanvas.height / rect.height;
+  const cx = (e.clientX - rect.left) * scaleX;
+  const cy = (e.clientY - rect.top) * scaleY;
+
+  const hit = builtLayout.allControls.find(
+    (c) => cx >= c.x && cx <= c.x + c.w && cy >= c.y && cy <= c.y + c.h
+  );
+  if (!hit) return;
+
+  state.selectedKeyId = hit.id;
+  syncSelectedKeyBar();
+  dirty = true;
+}
+
+function drawCustomizeOverlay() {
+  if (!state.customizeMode || !builtLayout) return;
+  stageCtx.save();
+  for (const ctrl of builtLayout.allControls) {
+    if (ctrl.hidden) {
+      stageCtx.setLineDash([4, 3]);
+      stageCtx.strokeStyle = "rgba(148, 163, 184, 0.72)";
+      stageCtx.lineWidth = 1.5;
+      stageCtx.beginPath();
+      stageCtx.roundRect(ctrl.x + 1, ctrl.y + 1, ctrl.w - 2, ctrl.h - 2, 6);
+      stageCtx.stroke();
+    }
+    if (ctrl.id === state.selectedKeyId) {
+      stageCtx.setLineDash([]);
+      stageCtx.strokeStyle = "#38BDF8";
+      stageCtx.lineWidth = 2.4;
+      stageCtx.beginPath();
+      stageCtx.roundRect(ctrl.x - 1.5, ctrl.y - 1.5, ctrl.w + 3, ctrl.h + 3, 8);
+      stageCtx.stroke();
+    }
+  }
+  stageCtx.restore();
+}
+
+// --- Preset, Theme & Color UI ---
+
+function renderPresetCards() {
+  els.presetList.innerHTML = "";
+  for (const p of PRESETS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "preset-card";
+    btn.dataset.file = p.filename;
+    btn.setAttribute("aria-pressed", String(p.filename === state.preset.filename));
+    btn.innerHTML =
+      `<span class="p-title">${p.label}</span>` +
+      `<span class="p-dims">${p.defaultDims}</span>`;
+    btn.addEventListener("click", () => {
+      state.preset = p;
+      if (p.isFullFamily) {
+        state.zones = { ...p.defaultZones };
+      }
+      state.selectedKeyId = null;
+      for (const b of els.presetList.querySelectorAll(".preset-card")) {
+        b.setAttribute("aria-pressed", String(b.dataset.file === p.filename));
+      }
+      rebuildLayoutAndAtlas();
+    });
+    els.presetList.appendChild(btn);
+  }
+}
+
+function selectTheme(themeId) {
+  const t = THEMES[themeId] || THEMES.obsidian;
+  state.themeId = t.id;
+  for (const f of COLOR_FIELDS) {
+    state.colors[f.key] = t[f.key];
+  }
+  syncColorInputs();
+  for (const b of els.themeGrid.querySelectorAll(".theme-btn")) {
+    b.setAttribute("aria-pressed", String(b.dataset.theme === t.id));
+  }
+  rebuildLayoutAndAtlas();
+}
+
+function renderThemeButtons() {
+  els.themeGrid.innerHTML = "";
+  for (const t of Object.values(THEMES)) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "theme-btn";
+    btn.dataset.theme = t.id;
+    btn.setAttribute("aria-pressed", String(t.id === state.themeId));
+    btn.innerHTML =
+      `<span class="swatch-pair" aria-hidden="true">` +
+      `<span style="background:${t.keySurface}"></span>` +
+      `<span style="background:${t.accent}"></span>` +
+      `</span><span>${t.name}</span>`;
+    btn.addEventListener("click", () => selectTheme(t.id));
+    els.themeGrid.appendChild(btn);
+  }
+}
+
+function renderColorPickers() {
+  els.colorGrid.innerHTML = "";
+  for (const field of COLOR_FIELDS) {
+    const wrap = document.createElement("div");
+    wrap.className = "color-field";
+    const pickerId = `picker-${field.key}`;
+    const hexId = `hex-${field.key}`;
+
+    const label = document.createElement("label");
+    label.className = "field-label";
+    label.htmlFor = pickerId;
+    label.textContent = field.label;
+
+    const row = document.createElement("div");
+    row.className = "color-inputs";
+
+    const picker = document.createElement("input");
+    picker.type = "color";
+    picker.id = pickerId;
+    picker.value = state.colors[field.key];
+
+    const hexInput = document.createElement("input");
+    hexInput.type = "text";
+    hexInput.id = hexId;
+    hexInput.className = "hex-input";
+    hexInput.maxLength = 7;
+    hexInput.value = state.colors[field.key];
+    hexInput.setAttribute("aria-label", `${field.label} hex code`);
+
+    picker.addEventListener("input", () => {
+      const hex = picker.value.toUpperCase();
+      state.colors[field.key] = hex;
+      hexInput.value = hex;
+      rebuildLayoutAndAtlas();
+    });
+
+    hexInput.addEventListener("change", () => {
+      const normalized = normalizeHex(hexInput.value, state.colors[field.key]);
+      state.colors[field.key] = normalized;
+      hexInput.value = normalized;
+      picker.value = normalized;
+      rebuildLayoutAndAtlas();
+    });
+
+    row.append(picker, hexInput);
+    wrap.append(label, row);
+    els.colorGrid.appendChild(wrap);
+  }
+}
+
+function syncColorInputs() {
+  for (const field of COLOR_FIELDS) {
+    const picker = document.getElementById(`picker-${field.key}`);
+    const hexInput = document.getElementById(`hex-${field.key}`);
+    if (picker) picker.value = state.colors[field.key];
+    if (hexInput) hexInput.value = state.colors[field.key];
+  }
+}
+
+function syncRangeProgress(input) {
+  const min = Number(input.min || 0);
+  const max = Number(input.max || 100);
+  const pct = ((Number(input.value) - min) / (max - min)) * 100;
+  input.style.setProperty("--progress", `${pct}%`);
+}
+
+function initSliders() {
+  const bindings = [
+    [els.radiusRange, els.radiusOut, (v) => { state.radius = v; rebuildLayoutAndAtlas(); return `${v} px`; }],
+    [els.opacityRange, els.opacityOut, (v) => { state.opacity = v; rebuildLayoutAndAtlas(); return `${v}%`; }],
+    [els.sensRange, els.sensOut, (v) => { state.sens = v; refreshUrls(); return `${v}`; }],
+    [els.deadRange, els.deadOut, (v) => { state.deadzone = v; refreshUrls(); return `${v}`; }],
+    [els.decayRange, els.decayOut, (v) => { state.decay = v; refreshUrls(); return `${v} ms`; }],
+  ];
+  for (const [input, out, handler] of bindings) {
+    syncRangeProgress(input);
+    input.addEventListener("input", () => {
+      syncRangeProgress(input);
+      out.textContent = handler(Number(input.value));
+    });
+  }
+}
+
+// --- Simulation & Live Input ---
+
+const SIM_FRAMES = [
+  { keys: [17, 42, 59], mouse: [1], wheel: "up", dx: 14, dy: -10 },
+  { keys: [17, 32, 57, 0xE048], mouse: [1, 5], wheel: null, dx: 8, dy: 6 },
+  { keys: [30, 31, 3, 79, 80], mouse: [2], wheel: "down", dx: -15, dy: 12 },
+  { keys: [18, 29, 0xE04B, 0xE04D], mouse: [3, 4], wheel: null, dx: -10, dy: -12 },
+];
+
+function stopSimulation() {
+  state.simulating = false;
+  els.simBtn.setAttribute("aria-pressed", "false");
+  if (simTimer) {
+    clearInterval(simTimer);
+    simTimer = null;
+  }
+  inputState.keys.clear();
+  inputState.mouse.clear();
+  inputState.wheelDir = null;
+  dirty = true;
+}
+
+function startSimulation() {
+  state.simulating = true;
+  els.simBtn.setAttribute("aria-pressed", "true");
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const applySimStep = () => {
+    const f = SIM_FRAMES[simStep % SIM_FRAMES.length];
+    simStep += 1;
+    inputState.keys = new Set(f.keys);
+    inputState.mouse = new Set(f.mouse);
+    inputState.wheelDir = f.wheel;
+    inputState.wheelTime = performance.now();
+    inputState.pendingDx += f.dx;
+    inputState.pendingDy += f.dy;
+    dirty = true;
+  };
+
+  applySimStep();
+  if (!reduced) {
+    simTimer = setInterval(applySimStep, 650);
+  }
+  announce("Input simulation active.");
+}
+
+function attachBrowserDemoListeners() {
+  window.addEventListener("keydown", (e) => {
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (state.simulating) stopSimulation();
+    const code = DOM_CODE_TO_SCANCODE[e.code];
+    if (!code) return;
+    if (e.code === "Space" || e.code === "Tab" || e.code.startsWith("Arrow")) e.preventDefault();
+    if (!inputState.keys.has(code)) {
+      inputState.keys.add(code);
+      dirty = true;
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    const code = DOM_CODE_TO_SCANCODE[e.code];
+    if (code && inputState.keys.delete(code)) dirty = true;
+  });
+
+  els.stageBox.addEventListener("mousedown", (e) => {
+    if (state.customizeMode && e.target === els.stageCanvas) return;
+    if (state.simulating) stopSimulation();
+    const map = { 0: 1, 1: 3, 2: 2, 3: 4, 4: 5 };
+    const btn = map[e.button];
+    if (btn && !inputState.mouse.has(btn)) {
+      inputState.mouse.add(btn);
+      dirty = true;
+    }
+  });
+
+  window.addEventListener("mouseup", (e) => {
+    const map = { 0: 1, 1: 3, 2: 2, 3: 4, 4: 5 };
+    const btn = map[e.button];
+    if (btn && inputState.mouse.delete(btn)) dirty = true;
+  });
+
+  els.stageBox.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  els.stageBox.addEventListener("wheel", (e) => {
+    if (e.deltaY === 0) return;
+    e.preventDefault();
+    inputState.wheelDir = e.deltaY < 0 ? "up" : "down";
+    inputState.wheelTime = performance.now();
+    dirty = true;
+  }, { passive: false });
+
+  els.stageBox.addEventListener("mousemove", (e) => {
+    let dx = e.movementX || 0;
+    let dy = e.movementY || 0;
+    if (dx === 0 && dy === 0 && lastPtr) {
+      dx = e.clientX - lastPtr.x;
+      dy = e.clientY - lastPtr.y;
+    }
+    lastPtr = { x: e.clientX, y: e.clientY };
+    inputState.pendingDx += dx;
+    inputState.pendingDy += dy;
+    dirty = true;
+  }, { passive: true });
+
+  window.addEventListener("blur", () => {
+    inputState.keys.clear();
+    inputState.mouse.clear();
+    dirty = true;
+  });
+}
+
+async function detectBridgeOrDemo() {
+  const isLocalHost = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost";
+  try {
+    if (!isLocalHost) throw new Error("Static remote host");
+    const resp = await fetch("/api/info", { cache: "no-store" });
+    if (!resp.ok) throw new Error("Bridge unavailable");
+    const info = await resp.json();
+    if (info.capture_mode !== "windows_raw_input_readonly") throw new Error("Invalid bridge");
+
+    state.bridgeMode = "bridge";
+    state.isAdmin = Boolean(info.is_admin);
+    state.bridgePort = Number(info.port || 16899);
+
+    els.modeBadge.dataset.mode = "bridge";
+    els.modeLabel.textContent = "Local Bridge · Raw Input";
+    els.privChip.innerHTML = `Privilege: <strong>${state.isAdmin ? "Administrator" : "Standard User"}</strong>`;
+    els.bridgeNote.textContent = state.isAdmin
+      ? "Running elevated. Global input capture is active across standard and elevated games."
+      : "Running as Standard User. Run start-keypulse.bat as Administrator if capturing elevated games (Genshin, HSR, ZZZ).";
+
+    const es = new EventSource("/events");
+    es.onmessage = (ev) => {
+      if (state.simulating) return;
+      try {
+        const data = JSON.parse(ev.data);
+        inputState.keys = new Set(Array.isArray(data.keys) ? data.keys : []);
+        inputState.mouse = new Set(Array.isArray(data.mouse) ? data.mouse : []);
+        if (typeof data.wheel_seq === "number" && data.wheel_seq !== inputState.wheelSeq) {
+          inputState.wheelSeq = data.wheel_seq;
+          inputState.wheelDir = data.wheel || null;
+          inputState.wheelTime = performance.now();
+        }
+        if (typeof data.dx === "number") inputState.pendingDx += data.dx;
+        if (typeof data.dy === "number") inputState.pendingDy += data.dy;
+        dirty = true;
+      } catch {
+        // ignore malformed packet
+      }
+    };
+  } catch {
+    state.bridgeMode = "demo";
+    els.modeBadge.dataset.mode = "demo";
+    els.modeLabel.textContent = "Web Demo · Browser Input";
+    els.privChip.innerHTML = "Privilege: <strong>Browser Sandbox</strong>";
+    attachBrowserDemoListeners();
+  }
+  refreshUrls();
+}
+
+// --- Exports ---
+
+function canvasToPngBytes(canvas) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(async (blob) => {
+      if (!blob) {
+        reject(new Error("PNG export failed"));
+        return;
+      }
+      resolve(new Uint8Array(await blob.arrayBuffer()));
+    }, "image/png");
+  });
+}
+
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+async function handleDownloadZip() {
+  const packed = packPresetFamily(state.preset, customOptions(), currentThemeConfig());
+  const pngBytes = await canvasToPngBytes(packed.atlasCanvas);
+  const guide = [
+    "KeyPulse OBS Input Overlay Pack",
+    "================================",
+    "1. Install the univrsal/input-overlay plugin (v5.0.6+) in OBS Studio.",
+    "2. Extract this ZIP into a folder.",
+    "3. In OBS Studio: Add Source -> Input Overlay.",
+    "4. Set Overlay image file to: keypulse-overlay.png",
+    "5. Set Layout config file to keypulse-custom.json (or any included preset).",
+    `6. Recommended mouse settings: Sensitivity ${state.sens}, Deadzone ${state.deadzone}.`,
+    "",
+  ].join("\n");
+
+  const entries = [
+    { name: "keypulse-overlay.png", data: pngBytes },
+    ...packed.files.map((f) => ({
+      name: f.filename,
+      data: JSON.stringify(f.config, null, 2) + "\n",
+    })),
+    { name: "HOW-TO-USE.txt", data: guide },
+  ];
+
+  const zipBlob = buildZip(entries);
+  const outName = `keypulse-obs-pack-${state.themeId}.zip`;
+  triggerDownload(zipBlob, outName);
+  announce(`Downloaded ${outName} with PNG texture and ${packed.files.length} layout configs.`);
+}
+
+async function handleDownloadPng() {
+  const pngBytes = await canvasToPngBytes(atlasBuffer);
+  const outName = `keypulse-overlay-${state.themeId}.png`;
+  triggerDownload(new Blob([pngBytes], { type: "image/png" }), outName);
+  announce(`Downloaded ${outName}.`);
+}
+
+function handleDownloadJson() {
+  const clean = cleanObsConfig(builtLayout.config);
+  const content = JSON.stringify(clean, null, 2) + "\n";
+  triggerDownload(new Blob([content], { type: "application/json" }), state.preset.filename);
+  announce(`Downloaded ${state.preset.filename}.`);
+}
+
+// --- Render Loop ---
+
+function tick(now) {
+  const dt = Math.min(100, Math.max(1, now - lastTs));
+  lastTs = now;
+
+  if (atlasBuffer && builtLayout) {
+    let fdx = inputState.pendingDx;
+    let fdy = inputState.pendingDy;
+    inputState.pendingDx = 0;
+    inputState.pendingDy = 0;
+
+    if (Math.abs(fdx) < state.deadzone) fdx = 0;
+    if (Math.abs(fdy) < state.deadzone) fdy = 0;
+
+    if (fdx !== 0 || fdy !== 0) {
+      const tx = clamp(fdx / state.sens, -1, 1);
+      const ty = clamp(fdy / state.sens, -1, 1);
+      inputState.dotX += (tx - inputState.dotX) * 0.72;
+      inputState.dotY += (ty - inputState.dotY) * 0.72;
+      dirty = true;
+    } else if (inputState.dotX !== 0 || inputState.dotY !== 0) {
+      const factor = Math.exp(-dt / state.decay);
+      inputState.dotX *= factor;
+      inputState.dotY *= factor;
+      if (Math.abs(inputState.dotX) < 0.005) inputState.dotX = 0;
+      if (Math.abs(inputState.dotY) < 0.005) inputState.dotY = 0;
+      dirty = true;
+    }
+
+    inputState.wheelActive = Boolean(inputState.wheelDir && (now - inputState.wheelTime < WHEEL_HOLD_MS));
+    if (inputState.wheelDir && !inputState.wheelActive) {
+      inputState.wheelDir = null;
+      dirty = true;
+    }
+
+    if (dirty && state.view === "overlay") {
+      dirty = inputState.wheelActive || inputState.dotX !== 0 || inputState.dotY !== 0;
+      composeFrame(stageCtx, atlasBuffer, builtLayout.config, inputState, { scale: 1 });
+      drawCustomizeOverlay();
+    }
+  }
+
+  requestAnimationFrame(tick);
+}
+
+// --- Boot ---
+
+function boot() {
+  try {
+    initColorScheme();
+    renderPresetCards();
+    renderThemeButtons();
+    renderColorPickers();
+    initSliders();
+    rebuildLayoutAndAtlas();
+    updateViewMode();
+    updateBackdrop("dark");
+
+    els.stageState.hidden = true;
+    els.stageCanvas.hidden = false;
+
+    for (const btn of document.querySelectorAll(".seg-btn[data-view]")) {
+      btn.addEventListener("click", () => {
+        state.view = btn.dataset.view;
+        updateViewMode();
+      });
+    }
+    for (const btn of document.querySelectorAll(".seg-btn[data-backdrop]")) {
+      btn.addEventListener("click", () => updateBackdrop(btn.dataset.backdrop));
+    }
+
+    for (const [el, zoneKey] of [
+      [els.zoneFn, "fn"],
+      [els.zoneNav, "nav"],
+      [els.zoneNum, "num"],
+      [els.zoneMouse, "mouse"],
+    ]) {
+      el.addEventListener("change", () => {
+        state.zones[zoneKey] = el.checked;
+        rebuildLayoutAndAtlas();
+      });
+    }
+
+    els.customizeBtn.addEventListener("click", () => {
+      state.customizeMode = !state.customizeMode;
+      if (state.customizeMode && state.view === "atlas") {
+        state.view = "overlay";
+        updateViewMode();
+      }
+      syncSelectedKeyBar();
+      dirty = true;
+      announce(state.customizeMode ? "Customize Keys mode enabled. Click any key on the preview." : "Customize Keys mode closed.");
+    });
+
+    els.stageCanvas.addEventListener("click", handleStageCanvasClick);
+
+    els.keyLabelInput.addEventListener("input", () => {
+      if (!state.selectedKeyId) return;
+      const cleaned = els.keyLabelInput.value.replace(/[,:]/g, "");
+      if (cleaned !== els.keyLabelInput.value) els.keyLabelInput.value = cleaned;
+      if (cleaned.trim()) {
+        state.customLabels[state.selectedKeyId] = cleaned.trim();
+      } else {
+        delete state.customLabels[state.selectedKeyId];
+      }
+      rebuildLayoutAndAtlas();
+    });
+
+    els.toggleHideKeyBtn.addEventListener("click", () => {
+      if (!state.selectedKeyId) return;
+      if (state.hiddenKeys.has(state.selectedKeyId)) {
+        state.hiddenKeys.delete(state.selectedKeyId);
+      } else {
+        state.hiddenKeys.add(state.selectedKeyId);
+      }
+      rebuildLayoutAndAtlas();
+    });
+
+    els.resetCustomKeysBtn.addEventListener("click", () => {
+      state.hiddenKeys.clear();
+      state.customLabels = {};
+      state.selectedKeyId = null;
+      rebuildLayoutAndAtlas();
+      announce("All custom key labels and visibility restored.");
+    });
+
+    els.simBtn.addEventListener("click", () => {
+      if (state.simulating) {
+        stopSimulation();
+        announce("Input simulation stopped.");
+      } else {
+        startSimulation();
+      }
+    });
+
+    els.resetThemeBtn.addEventListener("click", () => {
+      selectTheme(state.themeId);
+      state.radius = 10;
+      state.opacity = 100;
+      els.radiusRange.value = "10";
+      els.opacityRange.value = "100";
+      els.radiusOut.textContent = "10 px";
+      els.opacityOut.textContent = "100%";
+      syncRangeProgress(els.radiusRange);
+      syncRangeProgress(els.opacityRange);
+      rebuildLayoutAndAtlas();
+      announce("Theme colors and geometry reset.");
+    });
+
+    els.copyUrlBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(els.browserUrl.value);
+      } catch {
+        els.browserUrl.select();
+        document.execCommand("copy");
+      }
+      announce("Browser Source URL copied to clipboard.");
+    });
+
+    els.downloadZipBtn.addEventListener("click", () => {
+      handleDownloadZip().catch((err) => announce(`ZIP export failed: ${err.message}`));
+    });
+    els.downloadPngBtn.addEventListener("click", () => {
+      handleDownloadPng().catch((err) => announce(`PNG export failed: ${err.message}`));
+    });
+    els.downloadJsonBtn.addEventListener("click", handleDownloadJson);
+
+    detectBridgeOrDemo();
+    requestAnimationFrame(tick);
+  } catch (err) {
+    els.stageState.hidden = false;
+    els.stageState.classList.add("is-error");
+    els.stageState.textContent = `Initialization error: ${err.message}`;
+  }
+}
+
+boot();
