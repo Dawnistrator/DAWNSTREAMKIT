@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local read-only Windows Raw Input bridge for KeyPulse Studio & Browser Source."""
+"""Local read-only Windows Raw Input bridge for DAWNSTREAMKIT Studio & Browser Source."""
 
 from __future__ import annotations
 
@@ -22,21 +22,22 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PORT = 16899
 
 PRESET_METADATA = [
-    {"filename": "keypulse-full100.json", "alias": "full100", "label": "Full-Size 100% (104 Keys)", "width": 1150, "height": 328, "flags": 0},
-    {"filename": "keypulse-tkl-mouse.json", "alias": "tkl-mouse", "label": "TKL 80% + Mouse", "width": 1138, "height": 328, "flags": 8},
-    {"filename": "keypulse-wasd-mouse.json", "alias": "full", "label": "Gaming WASD + Mouse + Dot", "width": 628, "height": 294, "flags": 8},
-    {"filename": "keypulse-wasd-mouse-nomove.json", "alias": "nomove", "label": "Gaming WASD + Mouse (Clean Palm)", "width": 628, "height": 294, "flags": 0},
-    {"filename": "keypulse-wasd-compact-mouse.json", "alias": "compact", "label": "Compact WASD + Mouse", "width": 556, "height": 294, "flags": 8},
-    {"filename": "keypulse-wasd-only.json", "alias": "wasd", "label": "Gaming WASD Only", "width": 424, "height": 294, "flags": 0},
-    {"filename": "keypulse-mouse-only.json", "alias": "mouse", "label": "Mouse + Dot Only", "width": 208, "height": 294, "flags": 8},
+    {"filename": "dawnstreamkit-full100.json", "alias": "full100", "label": "Full-Size 100% (104 Keys)", "width": 1150, "height": 328, "flags": 0},
+    {"filename": "dawnstreamkit-tkl-mouse.json", "alias": "tkl-mouse", "label": "TKL 80% + Mouse", "width": 1138, "height": 328, "flags": 8},
+    {"filename": "dawnstreamkit-wasd-mouse.json", "alias": "full", "label": "Gaming WASD + Mouse + Dot", "width": 628, "height": 294, "flags": 8},
+    {"filename": "dawnstreamkit-wasd-mouse-nomove.json", "alias": "nomove", "label": "Gaming WASD + Mouse (Clean Palm)", "width": 628, "height": 294, "flags": 0},
+    {"filename": "dawnstreamkit-wasd-compact-mouse.json", "alias": "compact", "label": "Compact WASD + Mouse", "width": 556, "height": 294, "flags": 8},
+    {"filename": "dawnstreamkit-wasd-only.json", "alias": "wasd", "label": "Gaming WASD Only", "width": 424, "height": 294, "flags": 0},
+    {"filename": "dawnstreamkit-mouse-only.json", "alias": "mouse", "label": "Mouse + Dot Only", "width": 208, "height": 294, "flags": 8},
 ]
 
 ALLOWED_ROUTES = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/overlay.html": ("overlay.html", "text/html; charset=utf-8"),
+    "/favicon.svg": ("favicon.svg", "image/svg+xml; charset=utf-8"),
     "/css/studio.css": ("css/studio.css", "text/css; charset=utf-8"),
-    "/js/keypulse-engine.js": ("js/keypulse-engine.js", "application/javascript; charset=utf-8"),
+    "/js/dawnstreamkit-engine.js": ("js/dawnstreamkit-engine.js", "application/javascript; charset=utf-8"),
     "/js/zip-builder.js": ("js/zip-builder.js", "application/javascript; charset=utf-8"),
     "/js/studio.js": ("js/studio.js", "application/javascript; charset=utf-8"),
 }
@@ -457,13 +458,13 @@ class RawInputListener:
         self._thread: threading.Thread | None = None
         self._ready = threading.Event()
         self._error: Exception | None = None
-        self._class_name = f"KeyPulseRawInputSink_{os.getpid()}_{id(self)}"
+        self._class_name = f"DawnStreamKitRawInputSink_{os.getpid()}_{id(self)}"
         self._hinstance = self._kernel32.GetModuleHandleW(None)
         self._wndproc_ref: Any = None
         self._raw_buf = ctypes.create_string_buffer(256)
 
     def start(self, timeout: float = 5.0) -> None:
-        self._thread = threading.Thread(target=self._run_loop, name="KeyPulseRawInput", daemon=True)
+        self._thread = threading.Thread(target=self._run_loop, name="DawnStreamKitRawInput", daemon=True)
         self._thread.start()
         if not self._ready.wait(timeout=timeout):
             raise TimeoutError("Timed out waiting for RawInput listener.")
@@ -602,7 +603,7 @@ class RawInputListener:
             self._user32.UnregisterClassW(self._class_name, self._hinstance)
 
 
-class KeyPulseHTTPServer(ThreadingHTTPServer):
+class DawnStreamKitHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
@@ -610,10 +611,10 @@ class KeyPulseHTTPServer(ThreadingHTTPServer):
         self.hub = hub
         self.port = port
         self.admin = is_admin()
-        super().__init__(server_address, KeyPulseHandler)
+        super().__init__(server_address, DawnStreamKitHandler)
 
 
-class KeyPulseHandler(BaseHTTPRequestHandler):
+class DawnStreamKitHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, format: str, *args: Any) -> None:
@@ -632,7 +633,7 @@ class KeyPulseHandler(BaseHTTPRequestHandler):
         req_path = urlparse(self.path).path
 
         if req_path == "/api/info":
-            srv: KeyPulseHTTPServer = self.server  # type: ignore[assignment]
+            srv: DawnStreamKitHTTPServer = self.server  # type: ignore[assignment]
             info = {
                 "capture_mode": "windows_raw_input_readonly",
                 "host": "127.0.0.1",
@@ -662,7 +663,7 @@ class KeyPulseHandler(BaseHTTPRequestHandler):
         self._send_bytes(HTTPStatus.NOT_FOUND, "text/plain; charset=utf-8", b"Not Found")
 
     def _serve_sse(self) -> None:
-        srv: KeyPulseHTTPServer = self.server  # type: ignore[assignment]
+        srv: DawnStreamKitHTTPServer = self.server  # type: ignore[assignment]
         q, initial_payload = srv.hub.add_client()
         try:
             self.send_response(HTTPStatus.OK)
@@ -773,25 +774,25 @@ def run_self_test() -> None:
     print("SELF_TEST_OK=True")
 
 
-def print_banner(server: KeyPulseHTTPServer) -> None:
+def print_banner(server: DawnStreamKitHTTPServer) -> None:
     priv = "Administrator (Elevated)" if server.admin else "Standard User"
     base = f"http://127.0.0.1:{server.port}"
     print("=" * 68)
-    print("  KeyPulse Studio & Streamlabs Bridge (Read-Only Windows Raw Input)")
+    print("  DAWNSTREAMKIT Studio & Streamlabs Bridge (Read-Only Windows Raw Input)")
     print("=" * 68)
     print(f"  Privilege     : {priv}")
-    print(f"  KeyPulse UI   : {base}/")
-    print(f"  Browser Source: {base}/overlay.html?layout=keypulse-full100.json")
+    print(f"  Studio UI     : {base}/")
+    print(f"  Browser Source: {base}/overlay.html?layout=dawnstreamkit-full100.json")
     print("-" * 68)
     if not server.admin:
-        print("  Note: Run start-keypulse.bat as Administrator for elevated games.")
+        print("  Note: Run start-dawnstreamkit.bat as Administrator for elevated games.")
     print("  Press Ctrl+C to stop cleanly.")
     print("=" * 68, flush=True)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Local read-only Windows Raw Input bridge for KeyPulse Studio."
+        description="Local read-only Windows Raw Input bridge for DAWNSTREAMKIT Studio."
     )
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="Local 127.0.0.1 port (default: 16899)")
     parser.add_argument("--self-test", action="store_true", help="Run internal validation and exit")
@@ -805,12 +806,12 @@ def main() -> None:
     listener = RawInputListener(hub)
     listener.start()
 
-    server = KeyPulseHTTPServer(("127.0.0.1", args.port), hub, args.port)
+    server = DawnStreamKitHTTPServer(("127.0.0.1", args.port), hub, args.port)
     print_banner(server)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print("\nStopping KeyPulse Bridge...")
+        print("\nStopping DAWNSTREAMKIT Bridge...")
     finally:
         server.shutdown()
         server.server_close()

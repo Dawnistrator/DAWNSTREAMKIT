@@ -9,11 +9,11 @@ import {
   contrastRatio,
   normalizeHex,
   packPresetFamily,
-} from "./keypulse-engine.js";
+} from "./dawnstreamkit-engine.js";
 import { buildZip } from "./zip-builder.js";
 
 const WHEEL_HOLD_MS = 150;
-const STORAGE_SCHEME_KEY = "keypulse-color-scheme";
+const STORAGE_SCHEME_KEY = "dawnstreamkit-color-scheme";
 
 const COLOR_FIELDS = [
   { key: "keySurface", label: "Key Surface" },
@@ -67,6 +67,7 @@ const inputState = {
 const els = {
   modeBadge: document.getElementById("modeBadge"),
   modeLabel: document.getElementById("modeLabel"),
+  stageDimsBadge: document.getElementById("stageDimsBadge"),
   stageBox: document.getElementById("stageBox"),
   stageState: document.getElementById("stageState"),
   stageCanvas: document.getElementById("stageCanvas"),
@@ -198,9 +199,12 @@ function rebuildLayoutAndAtlas() {
   els.stageCanvas.width = cfg.overlay_width;
   els.stageCanvas.height = cfg.overlay_height;
   els.stageCanvas.style.width = `${cfg.overlay_width}px`;
-  els.stageCanvas.style.height = `${cfg.overlay_height}px`;
+  els.stageCanvas.style.height = "auto";
   els.metaWidth.textContent = String(cfg.overlay_width);
   els.metaHeight.textContent = String(cfg.overlay_height);
+  if (els.stageDimsBadge) {
+    els.stageDimsBadge.textContent = `${cfg.overlay_width} x ${cfg.overlay_height} px`;
+  }
 
   atlasBuffer = buildPackedAtlas(cfg, currentThemeConfig(), els.atlasCanvas);
   dirty = true;
@@ -366,7 +370,7 @@ function drawCustomizeOverlay() {
     }
     if (ctrl.id === state.selectedKeyId) {
       stageCtx.setLineDash([]);
-      stageCtx.strokeStyle = "#38BDF8";
+      stageCtx.strokeStyle = "#F59E0B";
       stageCtx.lineWidth = 2.4;
       stageCtx.beginPath();
       stageCtx.roundRect(ctrl.x - 1.5, ctrl.y - 1.5, ctrl.w + 3, ctrl.h + 3, 8);
@@ -494,26 +498,31 @@ function syncColorInputs() {
   }
 }
 
-function syncRangeProgress(input) {
-  const min = Number(input.min || 0);
-  const max = Number(input.max || 100);
-  const pct = ((Number(input.value) - min) / (max - min)) * 100;
-  input.style.setProperty("--progress", `${pct}%`);
+function syncRangeProgress(input, valueText = null) {
+  const min = input.min || "0";
+  const max = input.max || "100";
+  input.style.setProperty("--attr-min", min);
+  input.style.setProperty("--attr-max", max);
+  input.style.setProperty("--control-value", input.value);
+  if (valueText !== null) {
+    input.setAttribute("aria-valuetext", valueText);
+  }
 }
 
 function initSliders() {
   const bindings = [
-    [els.radiusRange, els.radiusOut, (v) => { state.radius = v; rebuildLayoutAndAtlas(); return `${v} px`; }],
-    [els.opacityRange, els.opacityOut, (v) => { state.opacity = v; rebuildLayoutAndAtlas(); return `${v}%`; }],
-    [els.sensRange, els.sensOut, (v) => { state.sens = v; refreshUrls(); return `${v}`; }],
-    [els.deadRange, els.deadOut, (v) => { state.deadzone = v; refreshUrls(); return `${v}`; }],
-    [els.decayRange, els.decayOut, (v) => { state.decay = v; refreshUrls(); return `${v} ms`; }],
+    [els.radiusRange, els.radiusOut, (v) => { state.radius = v; rebuildLayoutAndAtlas(); return `${v} px`; }, (v) => `${v} px`],
+    [els.opacityRange, els.opacityOut, (v) => { state.opacity = v; rebuildLayoutAndAtlas(); return `${v}%`; }, (v) => `${v}%`],
+    [els.sensRange, els.sensOut, (v) => { state.sens = v; refreshUrls(); return `${v}`; }, (v) => `${v}`],
+    [els.deadRange, els.deadOut, (v) => { state.deadzone = v; refreshUrls(); return `${v}`; }, (v) => `${v}`],
+    [els.decayRange, els.decayOut, (v) => { state.decay = v; refreshUrls(); return `${v} ms`; }, (v) => `${v} ms`],
   ];
-  for (const [input, out, handler] of bindings) {
-    syncRangeProgress(input);
+  for (const [input, out, handler, format] of bindings) {
+    syncRangeProgress(input, format(Number(input.value)));
     input.addEventListener("input", () => {
-      syncRangeProgress(input);
-      out.textContent = handler(Number(input.value));
+      const text = handler(Number(input.value));
+      out.textContent = text;
+      syncRangeProgress(input, text);
     });
   }
 }
@@ -564,13 +573,21 @@ function startSimulation() {
   announce("Input simulation active.");
 }
 
+function isInteractiveTarget(target) {
+  return Boolean(
+    target &&
+    target instanceof Element &&
+    target.closest("input, textarea, select, button, a, summary, [role='tab']")
+  );
+}
+
 function attachBrowserDemoListeners() {
   window.addEventListener("keydown", (e) => {
-    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+    if (isInteractiveTarget(e.target) || e.code === "Tab") return;
     if (state.simulating) stopSimulation();
     const code = DOM_CODE_TO_SCANCODE[e.code];
     if (!code) return;
-    if (e.code === "Space" || e.code === "Tab" || e.code.startsWith("Arrow")) e.preventDefault();
+    if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
     if (!inputState.keys.has(code)) {
       inputState.keys.add(code);
       dirty = true;
@@ -644,10 +661,10 @@ async function detectBridgeOrDemo() {
 
     els.modeBadge.dataset.mode = "bridge";
     els.modeLabel.textContent = "Local Bridge · Raw Input";
-    els.privChip.innerHTML = `Privilege: <strong>${state.isAdmin ? "Administrator" : "Standard User"}</strong>`;
+    els.privChip.textContent = state.isAdmin ? "Administrator" : "Standard User";
     els.bridgeNote.textContent = state.isAdmin
       ? "Running elevated. Global input capture is active across standard and elevated games."
-      : "Running as Standard User. Run start-keypulse.bat as Administrator if capturing elevated games (Genshin, HSR, ZZZ).";
+      : "Running as Standard User. Run start-dawnstreamkit.bat as Administrator if capturing elevated games (Genshin, HSR, ZZZ).";
 
     const es = new EventSource("/events");
     es.onmessage = (ev) => {
@@ -672,7 +689,7 @@ async function detectBridgeOrDemo() {
     state.bridgeMode = "demo";
     els.modeBadge.dataset.mode = "demo";
     els.modeLabel.textContent = "Web Demo · Browser Input";
-    els.privChip.innerHTML = "Privilege: <strong>Browser Sandbox</strong>";
+    els.privChip.textContent = "Browser Sandbox";
     attachBrowserDemoListeners();
   }
   refreshUrls();
@@ -707,19 +724,19 @@ async function handleDownloadZip() {
   const packed = packPresetFamily(state.preset, customOptions(), currentThemeConfig());
   const pngBytes = await canvasToPngBytes(packed.atlasCanvas);
   const guide = [
-    "KeyPulse OBS Input Overlay Pack",
-    "================================",
+    "DAWNSTREAMKIT OBS Input Overlay Pack",
+    "======================================",
     "1. Install the univrsal/input-overlay plugin (v5.0.6+) in OBS Studio.",
     "2. Extract this ZIP into a folder.",
     "3. In OBS Studio: Add Source -> Input Overlay.",
-    "4. Set Overlay image file to: keypulse-overlay.png",
-    "5. Set Layout config file to keypulse-custom.json (or any included preset).",
+    "4. Set Overlay image file to: dawnstreamkit-overlay.png",
+    "5. Set Layout config file to dawnstreamkit-custom.json (or any included preset).",
     `6. Recommended mouse settings: Sensitivity ${state.sens}, Deadzone ${state.deadzone}.`,
     "",
   ].join("\n");
 
   const entries = [
-    { name: "keypulse-overlay.png", data: pngBytes },
+    { name: "dawnstreamkit-overlay.png", data: pngBytes },
     ...packed.files.map((f) => ({
       name: f.filename,
       data: JSON.stringify(f.config, null, 2) + "\n",
@@ -728,14 +745,14 @@ async function handleDownloadZip() {
   ];
 
   const zipBlob = buildZip(entries);
-  const outName = `keypulse-obs-pack-${state.themeId}.zip`;
+  const outName = `dawnstreamkit-obs-pack-${state.themeId}.zip`;
   triggerDownload(zipBlob, outName);
   announce(`Downloaded ${outName} with PNG texture and ${packed.files.length} layout configs.`);
 }
 
 async function handleDownloadPng() {
   const pngBytes = await canvasToPngBytes(atlasBuffer);
-  const outName = `keypulse-overlay-${state.themeId}.png`;
+  const outName = `dawnstreamkit-overlay-${state.themeId}.png`;
   triggerDownload(new Blob([pngBytes], { type: "image/png" }), outName);
   announce(`Downloaded ${outName}.`);
 }
@@ -795,9 +812,42 @@ function tick(now) {
 
 // --- Boot ---
 
+function initWorkbenchTabs() {
+  const tabs = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
+  if (tabs.length === 0) return;
+
+  function activateTab(nextTab, moveFocus = false) {
+    for (const tab of tabs) {
+      const active = tab === nextTab;
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
+      const panel = document.getElementById(tab.getAttribute("aria-controls"));
+      if (panel) panel.hidden = !active;
+    }
+    if (moveFocus) nextTab.focus();
+  }
+
+  for (let i = 0; i < tabs.length; i += 1) {
+    const tab = tabs[i];
+    tab.addEventListener("click", () => activateTab(tab, false));
+    tab.addEventListener("keydown", (e) => {
+      let nextIdx = -1;
+      if (e.key === "ArrowRight") nextIdx = (i + 1) % tabs.length;
+      else if (e.key === "ArrowLeft") nextIdx = (i - 1 + tabs.length) % tabs.length;
+      else if (e.key === "Home") nextIdx = 0;
+      else if (e.key === "End") nextIdx = tabs.length - 1;
+      if (nextIdx >= 0) {
+        e.preventDefault();
+        activateTab(tabs[nextIdx], true);
+      }
+    });
+  }
+}
+
 function boot() {
   try {
     initColorScheme();
+    initWorkbenchTabs();
     renderPresetCards();
     renderThemeButtons();
     renderColorPickers();
@@ -891,8 +941,8 @@ function boot() {
       els.opacityRange.value = "100";
       els.radiusOut.textContent = "10 px";
       els.opacityOut.textContent = "100%";
-      syncRangeProgress(els.radiusRange);
-      syncRangeProgress(els.opacityRange);
+      syncRangeProgress(els.radiusRange, "10 px");
+      syncRangeProgress(els.opacityRange, "100%");
       rebuildLayoutAndAtlas();
       announce("Theme colors and geometry reset.");
     });

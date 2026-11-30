@@ -3,33 +3,35 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="description" content="DAWNSTREAMKIT: Open-source OBS Studio and Streamlabs Desktop input overlay studio with 104-key customization, client-side OBS pack export, and read-only Windows Raw Input bridge." />
 <meta name="color-scheme" content="light dark" />
 <script>
 try {
-  const saved = localStorage.getItem("keypulse-color-scheme");
+  const saved = localStorage.getItem("dawnstreamkit-color-scheme");
   if (saved === "light" || saved === "dark") {
     document.querySelector('meta[name="color-scheme"]').content = saved;
   }
 } catch {}
 </script>
-<title>KeyPulse | Open-Source Input Overlay Studio</title>
+<title>DAWNSTREAMKIT | Input Overlay Studio</title>
+<link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 <link rel="stylesheet" href="./css/studio.css" />
 </head>
 <body>
-<a href="#main-workbench" class="skip-link visually-hidden">Skip to workbench</a>
+<a href="#main-workbench" class="skip-link visually-hidden">Skip to studio</a>
 
 <div class="page-shell">
   <header class="topbar">
     <div class="brand-group">
       <div class="brand-mark" aria-hidden="true">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-          <rect x="2.5" y="2.5" width="19" height="19" rx="5" stroke="currentColor" stroke-width="1.8"/>
-          <path d="M5.5 12H8.5L10.5 7.5L13.5 16.5L15.8 11H18.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+        <svg width="24" height="24" viewBox="0 0 32 32" fill="none">
+          <rect x="4" y="4" width="24" height="24" rx="5" stroke="currentColor" stroke-width="2.1"/>
+          <path d="M8.5 16.5H12L14.5 11L18 21L20.5 15.5H23.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </div>
-      <div>
-        <h1 class="brand-title">KeyPulse</h1>
-        <p class="brand-sub">Customizable 104-Key Full-Size &amp; Gaming Input Overlay Studio</p>
+      <div class="brand-lockup">
+        <h1 class="brand-title">DAWNSTREAMKIT</h1>
+        <p class="brand-sub">Input Overlay Studio</p>
       </div>
     </div>
 
@@ -47,10 +49,14 @@ try {
     </div>
   </header>
 
-  <main id="main-workbench" tabindex="-1" class="col-stack">
-    <section id="stage" class="card" aria-labelledby="stageHeading">
-      <div class="card-head">
-        <h2 id="stageHeading">Live Preview</h2>
+  <main id="main-workbench" tabindex="-1" class="studio-main">
+    <section id="stage" class="stage-panel" aria-labelledby="stageHeading">
+      <div class="stage-bar">
+        <div class="stage-title-group">
+          <h2 id="stageHeading" class="panel-title">Live Stage</h2>
+          <span id="stageDimsBadge" class="dims-badge">1150 x 328 px</span>
+        </div>
+
         <div class="toolbar">
           <div class="segmented" role="group" aria-label="Stage view">
             <button type="button" class="seg-btn" data-view="overlay" aria-pressed="true">Overlay</button>
@@ -73,171 +79,207 @@ try {
       </div>
 
       <div id="keyEditorBar" class="key-editor-bar" hidden>
-        <span id="selectedKeyChip" class="key-editor-selected">Click any key above to edit</span>
+        <span id="selectedKeyChip" class="keycap-chip">Select a key above</span>
         <div class="key-label-group">
-          <label class="field-label" for="keyLabelInput">Custom Label</label>
+          <label class="field-label" for="keyLabelInput">Custom label</label>
           <input id="keyLabelInput" class="key-label-input" type="text" maxlength="12" placeholder="Select a key" disabled />
         </div>
-        <button type="button" id="toggleHideKeyBtn" class="btn" disabled>Hide Key</button>
-        <button type="button" id="resetCustomKeysBtn" class="btn">Reset Custom Keys</button>
+        <div class="key-editor-actions">
+          <button type="button" id="toggleHideKeyBtn" class="btn" disabled>Hide Key</button>
+          <button type="button" id="resetCustomKeysBtn" class="btn">Reset Keys</button>
+        </div>
       </div>
 
-      <p id="stageHint" class="hint-bar">
-        Press any key on your keyboard, or move, click, and scroll the mouse inside this preview. Enable Customize Keys to rename or hide individual keys.
+      <p id="stageHint" class="stage-hint">
+        Press any key or click inside the preview to test inputs. Enable Customize Keys to rename or hide individual keys.
       </p>
     </section>
 
-    <div class="controls-grid">
-      <div class="col-stack">
-        <section class="card" aria-labelledby="layoutHeading">
-          <div class="card-head">
-            <h2 id="layoutHeading">Layout Preset</h2>
-          </div>
-          <div id="presetList" class="preset-list"></div>
-        </section>
+    <div class="workbench-grid">
+      <section class="workbench-panel controls-panel" aria-labelledby="controlsHeading">
+        <h2 id="controlsHeading" class="visually-hidden">Overlay configuration</h2>
 
-        <section id="zonesCard" class="card" aria-labelledby="zonesHeading">
-          <div class="card-head">
-            <h2 id="zonesHeading">Keyboard Zones</h2>
-          </div>
-          <div class="zones-grid">
-            <label class="zone-toggle" for="zoneFn">
-              <input id="zoneFn" type="checkbox" checked />
-              <span>Function Row (F1-F12)</span>
-            </label>
-            <label class="zone-toggle" for="zoneNav">
-              <input id="zoneNav" type="checkbox" checked />
-              <span>Nav &amp; Arrows</span>
-            </label>
-            <label class="zone-toggle" for="zoneNum">
-              <input id="zoneNum" type="checkbox" checked />
-              <span>Numpad</span>
-            </label>
-            <label class="zone-toggle" for="zoneMouse">
-              <input id="zoneMouse" type="checkbox" />
-              <span>Attach Mouse</span>
-            </label>
-          </div>
-        </section>
+        <div class="tablist" role="tablist" aria-label="Overlay configuration">
+          <button type="button" id="tab-layout" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-layout" tabindex="0">Layout &amp; Zones</button>
+          <button type="button" id="tab-appearance" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-appearance" tabindex="-1">Appearance</button>
+          <button type="button" id="tab-physics" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-physics" tabindex="-1">Mouse &amp; Physics</button>
+        </div>
 
-        <section class="card" aria-labelledby="exportHeading">
-          <div class="card-head">
-            <h2 id="exportHeading">Export &amp; Browser Source</h2>
-            <a id="standaloneLink" class="btn" href="./overlay.html?demo=1" target="_blank" rel="noopener">Open Standalone Overlay</a>
+        <div id="panel-layout" class="tab-panel" role="tabpanel" aria-labelledby="tab-layout">
+          <div class="sub-section">
+            <h3 class="sub-heading">Layout presets</h3>
+            <div id="presetList" class="preset-list"></div>
           </div>
 
-          <div class="export-actions">
-            <button type="button" id="downloadZipBtn" class="btn btn-primary">Download OBS Pack (.zip)</button>
-            <button type="button" id="downloadPngBtn" class="btn">Download Atlas (.png)</button>
-            <button type="button" id="downloadJsonBtn" class="btn">Download Layout (.json)</button>
-          </div>
-
-          <div class="url-panel">
-            <label class="field-label" for="browserUrl">Streamlabs Desktop / OBS Browser Source URL</label>
-            <div class="url-row">
-              <input id="browserUrl" class="url-input" type="text" readonly />
-              <button type="button" id="copyUrlBtn" class="btn">Copy URL</button>
+          <div id="zonesCard" class="sub-section">
+            <h3 class="sub-heading">Keyboard zones</h3>
+            <div class="zones-grid">
+              <label class="zone-toggle" for="zoneFn">
+                <input id="zoneFn" type="checkbox" checked />
+                <span>Function Row (F1-F12)</span>
+              </label>
+              <label class="zone-toggle" for="zoneNav">
+                <input id="zoneNav" type="checkbox" checked />
+                <span>Nav &amp; Arrows</span>
+              </label>
+              <label class="zone-toggle" for="zoneNum">
+                <input id="zoneNum" type="checkbox" checked />
+                <span>Numpad</span>
+              </label>
+              <label class="zone-toggle" for="zoneMouse">
+                <input id="zoneMouse" type="checkbox" />
+                <span>Attach Mouse</span>
+              </label>
             </div>
-            <div class="meta-chips">
-              <span class="chip">Width: <strong id="metaWidth">1150</strong> px</span>
-              <span class="chip">Height: <strong id="metaHeight">328</strong> px</span>
-              <span class="chip">FPS: <strong>60</strong></span>
-              <span class="chip" id="privChip">Privilege: <strong>Browser Mode</strong></span>
+          </div>
+        </div>
+
+        <div id="panel-appearance" class="tab-panel" role="tabpanel" aria-labelledby="tab-appearance" hidden>
+          <div class="sub-section">
+            <div class="sub-head-row">
+              <h3 class="sub-heading">Themes</h3>
+              <button type="button" id="resetThemeBtn" class="btn btn-compact">Reset Theme</button>
             </div>
-            <p id="bridgeNote" class="hint-bar">
-              Static web demo uses browser focus events. Run <code>start-keypulse.bat</code> locally on Windows for global in-game Raw Input capture.
+            <div id="themeGrid" class="theme-grid"></div>
+          </div>
+
+          <div class="sub-section">
+            <h3 class="sub-heading">Custom colors</h3>
+            <div id="colorGrid" class="color-grid"></div>
+            <div class="contrast-row">
+              <span class="chip" id="idleContrastChip">Idle Text Contrast: <strong>--</strong></span>
+              <span class="chip" id="activeContrastChip">Active Text Contrast: <strong>--</strong></span>
+            </div>
+          </div>
+
+          <div class="sub-section">
+            <h3 class="sub-heading">Key geometry</h3>
+            <div class="slider-grid">
+              <div class="slider-field">
+                <div class="slider-top">
+                  <label for="radiusRange">Corner radius</label>
+                  <output id="radiusOut" for="radiusRange">10 px</output>
+                </div>
+                <input id="radiusRange" type="range" min="4" max="14" step="1" value="10" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-top">
+                  <label for="opacityRange">Opacity</label>
+                  <output id="opacityOut" for="opacityRange">100%</output>
+                </div>
+                <input id="opacityRange" type="range" min="50" max="100" step="5" value="100" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="panel-physics" class="tab-panel" role="tabpanel" aria-labelledby="tab-physics" hidden>
+          <div class="sub-section">
+            <h3 class="sub-heading">Mouse tracking</h3>
+            <div class="slider-grid">
+              <div class="slider-field">
+                <div class="slider-top">
+                  <label for="sensRange">Mouse sensitivity</label>
+                  <output id="sensOut" for="sensRange">20</output>
+                </div>
+                <input id="sensRange" type="range" min="5" max="80" step="1" value="20" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-top">
+                  <label for="deadRange">Mouse deadzone</label>
+                  <output id="deadOut" for="deadRange">1</output>
+                </div>
+                <input id="deadRange" type="range" min="0" max="15" step="1" value="1" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-top">
+                  <label for="decayRange">Dot return decay</label>
+                  <output id="decayOut" for="decayRange">110 ms</output>
+                </div>
+                <input id="decayRange" type="range" min="40" max="300" step="10" value="110" />
+              </div>
+            </div>
+            <p class="panel-note">
+              Sensitivity, deadzone, and decay values sync directly into the Browser Source URL and HOW-TO-USE.txt inside the exported OBS Pack.
             </p>
           </div>
+        </div>
+      </section>
 
-          <p id="statusFeedback" class="live-feedback" role="status" aria-live="polite"></p>
-        </section>
-      </div>
+      <aside class="workbench-panel output-panel" aria-labelledby="exportHeading">
+        <div class="panel-head">
+          <h2 id="exportHeading" class="panel-title">Export &amp; Browser Source</h2>
+        </div>
 
-      <div class="col-stack">
-        <section class="card" aria-labelledby="themeHeading">
-          <div class="card-head">
-            <h2 id="themeHeading">Theme &amp; Custom Colors</h2>
-            <button type="button" id="resetThemeBtn" class="btn">Reset Theme</button>
+        <div class="export-stack">
+          <button type="button" id="downloadZipBtn" class="btn btn-primary btn-block">Download OBS Pack (.zip)</button>
+          <div class="export-secondary">
+            <button type="button" id="downloadPngBtn" class="btn">Atlas (.png)</button>
+            <button type="button" id="downloadJsonBtn" class="btn">Layout (.json)</button>
           </div>
-          <div id="themeGrid" class="theme-grid"></div>
-          <div id="colorGrid" class="color-grid"></div>
-          <div class="contrast-row">
-            <span class="chip" id="idleContrastChip">Idle Text Contrast: <strong>--</strong></span>
-            <span class="chip" id="activeContrastChip">Active Text Contrast: <strong>--</strong></span>
+        </div>
+
+        <div class="url-panel">
+          <label class="field-label" for="browserUrl">OBS / Streamlabs Browser Source URL</label>
+          <div class="url-row">
+            <input id="browserUrl" class="url-input" type="text" readonly />
+            <button type="button" id="copyUrlBtn" class="btn">Copy URL</button>
           </div>
-        </section>
+          <a id="standaloneLink" class="btn btn-subtle btn-block" href="./overlay.html?demo=1" target="_blank" rel="noopener">Open Standalone Overlay</a>
+        </div>
 
-        <section class="card" aria-labelledby="physicsHeading">
-          <div class="card-head">
-            <h2 id="physicsHeading">Geometry &amp; Mouse</h2>
+        <dl class="spec-grid">
+          <div class="spec-item">
+            <dt>Width</dt>
+            <dd><span id="metaWidth">1150</span> px</dd>
           </div>
-          <div class="slider-grid">
-            <div class="slider-field">
-              <div class="slider-top">
-                <label for="radiusRange">Corner Radius</label>
-                <output id="radiusOut" for="radiusRange">10 px</output>
-              </div>
-              <input id="radiusRange" type="range" min="4" max="14" step="1" value="10" />
-            </div>
-
-            <div class="slider-field">
-              <div class="slider-top">
-                <label for="opacityRange">Opacity</label>
-                <output id="opacityOut" for="opacityRange">100%</output>
-              </div>
-              <input id="opacityRange" type="range" min="50" max="100" step="5" value="100" />
-            </div>
-
-            <div class="slider-field">
-              <div class="slider-top">
-                <label for="sensRange">Mouse Sensitivity</label>
-                <output id="sensOut" for="sensRange">20</output>
-              </div>
-              <input id="sensRange" type="range" min="5" max="80" step="1" value="20" />
-            </div>
-
-            <div class="slider-field">
-              <div class="slider-top">
-                <label for="deadRange">Mouse Deadzone</label>
-                <output id="deadOut" for="deadRange">1</output>
-              </div>
-              <input id="deadRange" type="range" min="0" max="15" step="1" value="1" />
-            </div>
-
-            <div class="slider-field">
-              <div class="slider-top">
-                <label for="decayRange">Dot Return Decay</label>
-                <output id="decayOut" for="decayRange">110 ms</output>
-              </div>
-              <input id="decayRange" type="range" min="40" max="300" step="10" value="110" />
-            </div>
+          <div class="spec-item">
+            <dt>Height</dt>
+            <dd><span id="metaHeight">328</span> px</dd>
           </div>
-        </section>
-      </div>
+          <div class="spec-item">
+            <dt>Frame rate</dt>
+            <dd>60 FPS</dd>
+          </div>
+          <div class="spec-item">
+            <dt>Privilege</dt>
+            <dd id="privChip">Browser Mode</dd>
+          </div>
+        </dl>
+
+        <p id="bridgeNote" class="bridge-note">
+          Static web demo uses browser focus events. Run <code>start-dawnstreamkit.bat</code> locally on Windows for global in-game Raw Input capture.
+        </p>
+
+        <p id="statusFeedback" class="live-feedback" role="status" aria-live="polite"></p>
+      </aside>
     </div>
+
+    <section id="architecture" class="specs-section" aria-labelledby="archHeading">
+      <h2 id="archHeading" class="panel-title">Architecture</h2>
+      <div class="specs-strip">
+        <div class="spec-block">
+          <h3>Read-Only 104-Key Raw Input</h3>
+          <p>Uses Windows <code>RegisterRawInputDevices</code> with <code>RIDEV_INPUTSINK</code> in Python stdlib <code>ctypes</code> for all 104 ANSI scan codes and mouse inputs without global hooks.</p>
+        </div>
+        <div class="spec-block">
+          <h3>Dynamic 3 px Shelf Atlas</h3>
+          <p>Packs every visible key and custom label into a crisp RGBA sprite sheet clipped to exact bounds so normal, pressed, and scroll wheel states match <code>input-overlay</code> v5.0.6.</p>
+        </div>
+        <div class="spec-block">
+          <h3>Zero-Dependency OBS Pack</h3>
+          <p>Exports your customized PNG texture and clean JSON layout configurations directly in the browser using a pure JavaScript CRC32 STORE ZIP builder.</p>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <section id="architecture" class="arch-section" aria-labelledby="archHeading">
-    <h2 id="archHeading">How KeyPulse Works</h2>
-    <div class="arch-grid">
-      <article class="arch-item">
-        <h3>Read-Only 104-Key Raw Input</h3>
-        <p>Uses Windows <code>RegisterRawInputDevices</code> with <code>RIDEV_INPUTSINK</code> in Python stdlib <code>ctypes</code> for all 104 ANSI scan codes and mouse inputs without global hooks.</p>
-      </article>
-      <article class="arch-item">
-        <h3>Dynamic 3 px Shelf Atlas Packer</h3>
-        <p>Packs every visible key and custom label into a crisp RGBA sprite sheet clipped to exact bounds so normal, pressed, and scroll wheel states match <code>input-overlay</code> v5.0.6.</p>
-      </article>
-      <article class="arch-item">
-        <h3>Zero-Dependency OBS Pack ZIP</h3>
-        <p>Exports your customized PNG texture and clean JSON layout configurations directly in the browser using a pure JavaScript CRC32 STORE ZIP builder.</p>
-      </article>
-    </div>
-  </section>
-
   <footer class="site-footer">
-    <span>KeyPulse · MIT License · Copyright Dawnistrator</span>
-    <nav class="footer-links" aria-label="Secondary links">
+    <span>DAWNSTREAMKIT · MIT License · Copyright Dawnistrator</span>
+    <nav class="footer-links" aria-label="Secondary">
       <a href="#stage">Preview Stage</a>
       <a href="#architecture">Architecture</a>
       <a href="./overlay.html?demo=1" target="_blank" rel="noopener">Standalone Overlay</a>

@@ -1,4 +1,4 @@
-// KeyPulse Overlay Engine: 104-key ANSI + gaming WASD presets, dynamic 3px-gutter
+// DAWNSTREAMKIT Overlay Engine: 104-key ANSI + gaming WASD presets, dynamic 3px-gutter
 // shelf atlas packer, 6 WCAG AA themes, and Canvas 2D compositor.
 
 export const INNER_BORDER = 3;
@@ -269,19 +269,19 @@ export const THEMES = {
 };
 
 export const PRESET_ALIASES = {
-  full100: "keypulse-full100.json",
-  "tkl-mouse": "keypulse-tkl-mouse.json",
-  tkl: "keypulse-tkl-mouse.json",
-  full: "keypulse-wasd-mouse.json",
-  nomove: "keypulse-wasd-mouse-nomove.json",
-  compact: "keypulse-wasd-compact-mouse.json",
-  wasd: "keypulse-wasd-only.json",
-  mouse: "keypulse-mouse-only.json",
+  full100: "dawnstreamkit-full100.json",
+  "tkl-mouse": "dawnstreamkit-tkl-mouse.json",
+  tkl: "dawnstreamkit-tkl-mouse.json",
+  full: "dawnstreamkit-wasd-mouse.json",
+  nomove: "dawnstreamkit-wasd-mouse-nomove.json",
+  compact: "dawnstreamkit-wasd-compact-mouse.json",
+  wasd: "dawnstreamkit-wasd-only.json",
+  mouse: "dawnstreamkit-mouse-only.json",
 };
 
 export const PRESETS = [
   {
-    filename: "keypulse-full100.json",
+    filename: "dawnstreamkit-full100.json",
     alias: "full100",
     label: "Full-Size 100% (104 Keys)",
     isFullFamily: true,
@@ -289,7 +289,7 @@ export const PRESETS = [
     defaultDims: "1150 x 328 px",
   },
   {
-    filename: "keypulse-tkl-mouse.json",
+    filename: "dawnstreamkit-tkl-mouse.json",
     alias: "tkl-mouse",
     label: "TKL 80% + Mouse",
     isFullFamily: true,
@@ -297,35 +297,35 @@ export const PRESETS = [
     defaultDims: "1138 x 328 px",
   },
   {
-    filename: "keypulse-wasd-mouse.json",
+    filename: "dawnstreamkit-wasd-mouse.json",
     alias: "full",
     label: "Gaming WASD + Mouse + Dot",
     isFullFamily: false,
     defaultDims: "628 x 294 px",
   },
   {
-    filename: "keypulse-wasd-mouse-nomove.json",
+    filename: "dawnstreamkit-wasd-mouse-nomove.json",
     alias: "nomove",
     label: "Gaming WASD + Mouse (Clean Palm)",
     isFullFamily: false,
     defaultDims: "628 x 294 px",
   },
   {
-    filename: "keypulse-wasd-compact-mouse.json",
+    filename: "dawnstreamkit-wasd-compact-mouse.json",
     alias: "compact",
     label: "Compact WASD + Mouse",
     isFullFamily: false,
     defaultDims: "556 x 294 px",
   },
   {
-    filename: "keypulse-wasd-only.json",
+    filename: "dawnstreamkit-wasd-only.json",
     alias: "wasd",
     label: "Gaming WASD Only",
     isFullFamily: false,
     defaultDims: "424 x 294 px",
   },
   {
-    filename: "keypulse-mouse-only.json",
+    filename: "dawnstreamkit-mouse-only.json",
     alias: "mouse",
     label: "Mouse + Dot Only",
     isFullFamily: false,
@@ -1297,16 +1297,16 @@ export function buildPackedAtlas(layoutConfig, themeConfig, targetCanvas = null)
 
 export function packPresetFamily(activePreset, customOptions, themeConfig) {
   const currentBuilt = buildLayoutConfig(activePreset, customOptions);
-  const packList = [{ filename: "keypulse-custom.json", built: currentBuilt }];
+  const packList = [{ filename: "dawnstreamkit-custom.json", built: currentBuilt }];
 
   if (activePreset.isFullFamily) {
     const variants = [
-      ["keypulse-full100.json", "full100", { fn: true, nav: true, num: true, mouse: false }],
-      ["keypulse-full100-mouse.json", "full100", { fn: true, nav: true, num: true, mouse: true }],
-      ["keypulse-tkl.json", "tkl-mouse", { fn: true, nav: true, num: false, mouse: false }],
-      ["keypulse-tkl-mouse.json", "tkl-mouse", { fn: true, nav: true, num: false, mouse: true }],
-      ["keypulse-60-compact.json", "full100", { fn: false, nav: false, num: false, mouse: false }],
-      ["keypulse-60-mouse.json", "full100", { fn: false, nav: false, num: false, mouse: true }],
+      ["dawnstreamkit-full100.json", "full100", { fn: true, nav: true, num: true, mouse: false }],
+      ["dawnstreamkit-full100-mouse.json", "full100", { fn: true, nav: true, num: true, mouse: true }],
+      ["dawnstreamkit-tkl.json", "tkl-mouse", { fn: true, nav: true, num: false, mouse: false }],
+      ["dawnstreamkit-tkl-mouse.json", "tkl-mouse", { fn: true, nav: true, num: false, mouse: true }],
+      ["dawnstreamkit-60-compact.json", "full100", { fn: false, nav: false, num: false, mouse: false }],
+      ["dawnstreamkit-60-mouse.json", "full100", { fn: false, nav: false, num: false, mouse: true }],
     ];
     for (const [fname, pAlias, zones] of variants) {
       packList.push({

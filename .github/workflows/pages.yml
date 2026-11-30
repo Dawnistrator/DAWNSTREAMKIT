@@ -7,6 +7,7 @@ on:
     paths:
       - "index.html"
       - "overlay.html"
+      - "favicon.svg"
       - "css/**"
       - "js/**"
       - ".github/workflows/pages.yml"
@@ -32,7 +33,7 @@ jobs:
       - name: Assemble _site artifact
         run: |
           mkdir -p _site
-          cp index.html overlay.html _site/
+          cp index.html overlay.html favicon.svg _site/
           cp -r css js _site/
           touch _site/.nojekyll
 

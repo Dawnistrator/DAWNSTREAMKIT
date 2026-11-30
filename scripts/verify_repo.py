@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Repository hygiene, syntax, read-only security, and bridge verification for KeyPulse."""
+"""Repository hygiene, syntax, read-only security, and bridge verification for DAWNSTREAMKIT."""
 
 from __future__ import annotations
 
@@ -16,20 +16,21 @@ ROOT = Path(__file__).resolve().parent.parent
 REQUIRED_WEB_ASSETS = (
     "index.html",
     "overlay.html",
+    "favicon.svg",
     "css/studio.css",
-    "js/keypulse-engine.js",
+    "js/dawnstreamkit-engine.js",
     "js/zip-builder.js",
     "js/studio.js",
 )
 
 JS_FILES = (
-    "js/keypulse-engine.js",
+    "js/dawnstreamkit-engine.js",
     "js/zip-builder.js",
     "js/studio.js",
 )
 
 PY_FILES = (
-    "bridge/keypulse_bridge.py",
+    "bridge/dawnstreamkit_bridge.py",
     "scripts/verify_repo.py",
 )
 
@@ -138,7 +139,7 @@ def iter_runtime_source_files() -> list[Path]:
         base = ROOT / rel_dir
         if base.is_dir():
             candidates.extend(sorted(p for p in base.rglob("*") if p.is_file()))
-    for rel_file in ("index.html", "overlay.html", "start-keypulse.bat"):
+    for rel_file in ("index.html", "overlay.html", "start-dawnstreamkit.bat"):
         target = ROOT / rel_file
         if target.is_file():
             candidates.append(target)
@@ -161,7 +162,7 @@ def audit_forbidden_apis() -> list[str]:
 def run_bridge_self_test() -> tuple[bool, str]:
     """Execute the bridge --self-test harness and verify output."""
     proc = subprocess.run(
-        [sys.executable, str(ROOT / "bridge" / "keypulse_bridge.py"), "--self-test"],
+        [sys.executable, str(ROOT / "bridge" / "dawnstreamkit_bridge.py"), "--self-test"],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -172,7 +173,7 @@ def run_bridge_self_test() -> tuple[bool, str]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Verify KeyPulse repository checks.")
+    parser = argparse.ArgumentParser(description="Verify DAWNSTREAMKIT repository checks.")
     parser.add_argument(
         "--require-node",
         action="store_true",
@@ -181,7 +182,7 @@ def main() -> int:
     parser.add_argument(
         "--run-self-test",
         action="store_true",
-        help="Run bridge/keypulse_bridge.py --self-test (Windows Raw Input).",
+        help="Run bridge/dawnstreamkit_bridge.py --self-test (Windows Raw Input).",
     )
     args = parser.parse_args()
 
