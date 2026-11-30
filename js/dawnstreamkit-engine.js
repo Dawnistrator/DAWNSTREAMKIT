@@ -29,10 +29,15 @@ export const WASD_KEYS = {
   r:     { label: "R",     kind: "sec",  code: 19, w: 64,  h: 64 },
   alt:   { label: "ALT",   kind: "mod",  code: 56, w: 64,  h: 64 },
   shift: { label: "SHIFT", kind: "mod",  code: 42, w: 104, h: 64 },
+  caps:  { label: "CAPS",  kind: "mod",  code: 58, w: 104, h: 64 },
   a:     { label: "A",     kind: "hero", code: 30, w: 64,  h: 64 },
   s:     { label: "S",     kind: "hero", code: 31, w: 64,  h: 64 },
   d:     { label: "D",     kind: "hero", code: 32, w: 64,  h: 64 },
   f:     { label: "F",     kind: "sec",  code: 33, w: 64,  h: 64 },
+  z:     { label: "Z",     kind: "sec",  code: 44, w: 64,  h: 64 },
+  x:     { label: "X",     kind: "sec",  code: 45, w: 64,  h: 64 },
+  c:     { label: "C",     kind: "sec",  code: 46, w: 64,  h: 64 },
+  v:     { label: "V",     kind: "sec",  code: 47, w: 64,  h: 64 },
   ctrl:  { label: "CTRL",  kind: "mod",  code: 29, w: 104, h: 64 },
   space: { label: "SPACE", kind: "mod",  code: 57, w: 208, h: 64 },
 };
@@ -284,10 +289,19 @@ export const PRESET_ALIASES = {
   "tkl-mouse": "dawnstreamkit-tkl-mouse.json",
   tkl: "dawnstreamkit-tkl-mouse.json",
   full: "dawnstreamkit-wasd-mouse.json",
+  "zxcv-mouse": "dawnstreamkit-wasd-zxcv-mouse.json",
+  "wasd-zxcv-mouse": "dawnstreamkit-wasd-zxcv-mouse.json",
+  zxcv: "dawnstreamkit-wasd-zxcv.json",
+  "wasd-zxcv": "dawnstreamkit-wasd-zxcv.json",
   nomove: "dawnstreamkit-wasd-mouse-nomove.json",
   compact: "dawnstreamkit-wasd-compact-mouse.json",
   wasd: "dawnstreamkit-wasd-only.json",
   mouse: "dawnstreamkit-mouse-only.json",
+  osu: "dawnstreamkit-osu-std.json",
+  "osu-std": "dawnstreamkit-osu-std.json",
+  "osu-mouse": "dawnstreamkit-osu-mouse.json",
+  "osu-4k": "dawnstreamkit-osu-4k.json",
+  mania4k: "dawnstreamkit-osu-4k.json",
 };
 
 export const PRESETS = [
@@ -313,6 +327,20 @@ export const PRESETS = [
     label: "Gaming WASD + Mouse + Dot",
     isFullFamily: false,
     defaultDims: "628 x 294 px",
+  },
+  {
+    filename: "dawnstreamkit-wasd-zxcv-mouse.json",
+    alias: "zxcv-mouse",
+    label: "WASD + ZXCV + Mouse",
+    isFullFamily: false,
+    defaultDims: "628 x 366 px",
+  },
+  {
+    filename: "dawnstreamkit-wasd-zxcv.json",
+    alias: "zxcv",
+    label: "WASD + ZXCV Only",
+    isFullFamily: false,
+    defaultDims: "424 x 366 px",
   },
   {
     filename: "dawnstreamkit-wasd-mouse-nomove.json",
@@ -341,6 +369,27 @@ export const PRESETS = [
     label: "Mouse + Dot Only",
     isFullFamily: false,
     defaultDims: "208 x 294 px",
+  },
+  {
+    filename: "dawnstreamkit-osu-std.json",
+    alias: "osu-std",
+    label: "osu! Standard (Z / X)",
+    isFullFamily: false,
+    defaultDims: "194 x 108 px",
+  },
+  {
+    filename: "dawnstreamkit-osu-mouse.json",
+    alias: "osu-mouse",
+    label: "osu! Standard + Mouse",
+    isFullFamily: false,
+    defaultDims: "398 x 294 px",
+  },
+  {
+    filename: "dawnstreamkit-osu-4k.json",
+    alias: "osu-4k",
+    label: "osu! Mania 4K (D F J K)",
+    isFullFamily: false,
+    defaultDims: "328 x 100 px",
   },
 ];
 
@@ -412,6 +461,47 @@ function compactWasdKeyList() {
     wasdKey("tab", 16, 43), wasdKey("q", 128, 43), wasdKey("w", 200, 43), wasdKey("e", 272, 43),
     wasdKey("shift", 16, 115), wasdKey("a", 128, 115), wasdKey("s", 200, 115), wasdKey("d", 272, 115),
     wasdKey("ctrl", 16, 187), wasdKey("space", 128, 187),
+  ];
+}
+
+function wasdZxcvKeyList() {
+  return [
+    wasdKey("esc", 16, 16), wasdKey("tilde", 74, 16),
+    wasdKey("1", 128, 16), wasdKey("2", 200, 16), wasdKey("3", 272, 16), wasdKey("4", 344, 16),
+    wasdKey("tab", 16, 70), wasdKey("q", 128, 70), wasdKey("w", 200, 70), wasdKey("e", 272, 70), wasdKey("r", 344, 70),
+    wasdKey("caps", 16, 142), wasdKey("a", 128, 142), wasdKey("s", 200, 142), wasdKey("d", 272, 142), wasdKey("f", 344, 142),
+    wasdKey("shift", 16, 214), wasdKey("z", 128, 214), wasdKey("x", 200, 214), wasdKey("c", 272, 214), wasdKey("v", 344, 214),
+    wasdKey("ctrl", 16, 286), wasdKey("alt", 128, 286), wasdKey("space", 200, 286),
+  ];
+}
+
+function osuKey(id, label, code, px, py, size = 76) {
+  return {
+    id,
+    type: 1,
+    code,
+    pos: [px, py],
+    z_level: 1,
+    w: size,
+    h: size,
+    label,
+    kind: "hero",
+  };
+}
+
+function osuStdKeyList(offsetY = 16) {
+  return [
+    osuKey("z", "Z", 44, 16, offsetY, 76),
+    osuKey("x", "X", 45, 102, offsetY, 76),
+  ];
+}
+
+function osu4kKeyList() {
+  return [
+    osuKey("d", "D", 32, 16, 16, 68),
+    osuKey("f", "F", 33, 92, 16, 68),
+    osuKey("j", "J", 36, 168, 16, 68),
+    osuKey("k", "K", 37, 244, 16, 68),
   ];
 }
 
@@ -493,6 +583,19 @@ export function buildLayoutConfig(presetOrId, options = {}) {
       overlayW = 628;
       overlayH = 294;
       flags = 8;
+    } else if (preset.alias === "zxcv-mouse") {
+      const m = makeWasdMouseElements(436, 52, true);
+      rawStatic = m.staticEls;
+      rawInteractive = [...wasdZxcvKeyList(), ...m.btns];
+      rawTop = m.top;
+      overlayW = 628;
+      overlayH = 366;
+      flags = 8;
+    } else if (preset.alias === "zxcv") {
+      rawInteractive = wasdZxcvKeyList();
+      overlayW = 424;
+      overlayH = 366;
+      flags = 0;
     } else if (preset.alias === "nomove") {
       const m = makeWasdMouseElements(436, 16, false);
       rawStatic = m.staticEls;
@@ -513,6 +616,24 @@ export function buildLayoutConfig(presetOrId, options = {}) {
       rawInteractive = fullWasdKeyList();
       overlayW = 424;
       overlayH = 294;
+      flags = 0;
+    } else if (preset.alias === "osu-std") {
+      rawInteractive = osuStdKeyList(16);
+      overlayW = 194;
+      overlayH = 108;
+      flags = 0;
+    } else if (preset.alias === "osu-mouse") {
+      const m = makeWasdMouseElements(206, 16, true);
+      rawStatic = m.staticEls;
+      rawInteractive = [...osuStdKeyList(109), ...m.btns];
+      rawTop = m.top;
+      overlayW = 398;
+      overlayH = 294;
+      flags = 8;
+    } else if (preset.alias === "osu-4k") {
+      rawInteractive = osu4kKeyList();
+      overlayW = 328;
+      overlayH = 100;
       flags = 0;
     } else {
       const m = makeWasdMouseElements(16, 16, true);

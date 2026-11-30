@@ -15,6 +15,7 @@ import {
   syncReleaseTrails,
 } from "./dawnstreamkit-engine.js";
 import {
+  GAME_PRESETS,
   STARTER_TEMPLATES,
   createProfileId,
   exportProfilePayload,
@@ -141,6 +142,9 @@ const els = {
   exportProfileBtn: document.getElementById("exportProfileBtn"),
   importProfileBtn: document.getElementById("importProfileBtn"),
   importProfileFile: document.getElementById("importProfileFile"),
+  browseGamePresetsBtn: document.getElementById("browseGamePresetsBtn"),
+  gamePresetsSection: document.getElementById("gamePresetsSection"),
+  gamePresetsGrid: document.getElementById("gamePresetsGrid"),
   starterTemplates: document.getElementById("starterTemplates"),
   browserUrl: document.getElementById("browserUrl"),
   copyUrlBtn: document.getElementById("copyUrlBtn"),
@@ -404,6 +408,58 @@ function renderProfileControls() {
     els.profileNameInput.value = active.name;
   }
   els.deleteProfileBtn.disabled = profileStore.profiles.length <= 1;
+}
+
+function makeUniqueProfileName(baseName) {
+  const existing = new Set(profileStore.profiles.map((p) => p.name.toLowerCase()));
+  const cleanBase = String(baseName || "Preset").trim().slice(0, 32);
+  if (!existing.has(cleanBase.toLowerCase())) return cleanBase;
+  for (let i = 2; i < 100; i += 1) {
+    const suffix = ` ${i}`;
+    const candidate = `${cleanBase.slice(0, 32 - suffix.length)}${suffix}`;
+    if (!existing.has(candidate.toLowerCase())) return candidate;
+  }
+  return cleanBase;
+}
+
+function renderGamePresets() {
+  if (!els.gamePresetsGrid) return;
+  els.gamePresetsGrid.innerHTML = "";
+  for (const gp of GAME_PRESETS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "game-preset-btn";
+    btn.dataset.gameId = gp.id;
+    const dots = (gp.swatches || [])
+      .map((hex) => `<span class="gp-dot" style="background:${hex}"></span>`)
+      .join("");
+    btn.innerHTML =
+      `<div class="gp-head">` +
+      `<span class="gp-name">${gp.name}</span>` +
+      `<span class="gp-cat">${gp.category}</span>` +
+      `</div>` +
+      `<span class="gp-meta">${gp.summary}</span>` +
+      `<span class="gp-swatches" aria-hidden="true">${dots}</span>`;
+    btn.addEventListener("click", () => {
+      flushAutoSave();
+      disarmDeleteConfirm();
+      const targetName = makeUniqueProfileName(gp.name);
+      const created = sanitizeProfileData(
+        { id: createProfileId(), name: targetName, ...gp.data },
+        targetName
+      );
+      profileStore.profiles.push(created);
+      profileStore.activeId = created.id;
+      applyProfileToState(created);
+      saveProfileStore(profileStore);
+      if (state.view === "atlas") {
+        state.view = "overlay";
+        updateViewMode();
+      }
+      announce(`Loaded ${gp.name} preset as profile "${created.name}".`);
+    });
+    els.gamePresetsGrid.appendChild(btn);
+  }
 }
 
 function renderStarterTemplates() {
@@ -881,10 +937,10 @@ function initSliders() {
 // --- Simulation & Live Input ---
 
 const SIM_FRAMES = [
-  { keys: [17, 42, 59], mouse: [1], wheel: "up", dx: 14, dy: -10 },
-  { keys: [17, 32, 57, 0xE048], mouse: [1, 5], wheel: null, dx: 8, dy: 6 },
-  { keys: [30, 31, 3, 79, 80], mouse: [2], wheel: "down", dx: -15, dy: 12 },
-  { keys: [18, 29, 0xE04B, 0xE04D], mouse: [3, 4], wheel: null, dx: -10, dy: -12 },
+  { keys: [17, 42, 44, 32, 59], mouse: [1], wheel: "up", dx: 14, dy: -10 },
+  { keys: [17, 32, 33, 45, 57, 0xE048], mouse: [1, 5], wheel: null, dx: 8, dy: 6 },
+  { keys: [30, 31, 46, 36, 3, 79, 80], mouse: [2], wheel: "down", dx: -15, dy: 12 },
+  { keys: [18, 29, 47, 37, 0xE04B, 0xE04D], mouse: [3, 4], wheel: null, dx: -10, dy: -12 },
 ];
 
 function effectivePressMotion() {
@@ -1204,7 +1260,7 @@ function tick(now) {
 
 function initWorkbenchTabs() {
   const tabs = Array.from(document.querySelectorAll('.tab-btn[role="tab"]'));
-  if (tabs.length === 0) return;
+  if (tabs.length === 0) return () => {};
 
   function activateTab(nextTab, moveFocus = false) {
     for (const tab of tabs) {
@@ -1232,6 +1288,11 @@ function initWorkbenchTabs() {
       }
     });
   }
+
+  return (tabId) => {
+    const target = tabs.find((t) => t.id === tabId);
+    if (target) activateTab(target, false);
+  };
 }
 
 function initProfileEvents() {
@@ -1355,14 +1416,27 @@ function initProfileEvents() {
 function boot() {
   try {
     initColorScheme();
-    initWorkbenchTabs();
+    const activateWorkbenchTab = initWorkbenchTabs();
     renderPresetCards();
     renderThemeButtons();
     renderKeyStyleButtons();
     renderColorPickers();
     initSliders();
+    renderGamePresets();
     renderStarterTemplates();
     initProfileEvents();
+
+    if (els.browseGamePresetsBtn) {
+      els.browseGamePresetsBtn.addEventListener("click", () => {
+        activateWorkbenchTab("tab-profiles");
+        if (els.gamePresetsSection) {
+          els.gamePresetsSection.scrollIntoView({
+            behavior: reducedMotionQuery.matches ? "auto" : "smooth",
+            block: "nearest",
+          });
+        }
+      });
+    }
 
     profileStore = loadProfileStore();
     const initialProfile =

@@ -8,7 +8,8 @@ Open-source **OBS Studio** and **Streamlabs Desktop** Input Overlay Studio featu
 
 ## Highlights
 
-- **104-Key Full-Size & Modular Zones (`index.html`)**: Start from **Full-Size 100%** (`1150x328`), **TKL 80% + Mouse** (`1138x328`), or toggle **Function Row**, **Nav & Arrows**, **Numpad**, and **Attach Mouse** live to create 60%, 75%, TKL, 100%, or keyboard+mouse layouts.
+- **104-Key Full-Size & Modular Zones (`index.html`)**: Start from **Full-Size 100%** (`1150x328`), **TKL 80% + Mouse** (`1138x328`), **WASD + ZXCV + Mouse** (`628x366`), **osu!** (`Standard Z/X`, `Standard + Mouse`, `Mania 4K`), or toggle **Function Row**, **Nav & Arrows**, **Numpad**, and **Attach Mouse** live.
+- **8 Curated Game Presets (`js/profile-store.js`)**: One-click color-coded profiles for **Genshin Impact**, **Zenless Zone Zero**, **Honkai: Star Rail**, **Wuthering Waves**, **Valorant**, **Counter-Strike 2**, **Apex Legends**, and **Fortnite**.
 - **Interactive Key Customizer (Labels, Per-Key Colors, & Visibility)**: Enable **Customize Keys** and click any key on the preview canvas to rename its label (for example `SPACE` -> `JUMP`), assign a custom per-key accent color, or hide unused keys. Changes sync live to the Browser Source URL and OBS `.zip` export.
 - **Multi-Profile Auto-Save & Starter Templates (`js/profile-store.js`)**: Automatically persists your layout, custom key colors/labels, theme, and physics settings in `localStorage`. Switch profiles quickly, start from built-in templates (`Full-Size Studio`, `FPS Tactical`, `Minimalist TKL Outline`), or import/export portable profile `.json` files.
 - **Keycap Styles, Smooth Press Feel, & WCAG Contrast Readout**: Switch between **Sculpted 3D**, **Flat Matte**, and **Outline** keycap styles, tune press depth (`0-3 px`) and release fade trail (`0-240 ms`), pick from 6 curated themes or 5 live hex pickers with WCAG contrast checks, and inspect the live Sprite Atlas.
@@ -23,10 +24,15 @@ Open-source **OBS Studio** and **Streamlabs Desktop** Input Overlay Studio featu
 | `dawnstreamkit-full100.json` | `1150 x 328` | `0` | Full-Size 100% ANSI keyboard (all 104 keys) |
 | `dawnstreamkit-tkl-mouse.json` | `1138 x 328` | `8` | TKL 80% keyboard + gaming mouse & orbital tracking dot |
 | `dawnstreamkit-wasd-mouse.json` | `628 x 294` | `8` | Gaming WASD cluster (`ESC`, `~`, `1-4`, `TAB`, `QWER`, `SHIFT`, `ASDF`, `CTRL`, `ALT`, `SPACE`) + Mouse + Dot |
+| `dawnstreamkit-wasd-zxcv-mouse.json` | `628 x 366` | `8` | Extended WASD + ZXCV (`ESC`, `~`, `1-4`, `TAB`, `QWER`, `CAPS`, `ASDF`, `SHIFT`, `ZXCV`, `CTRL`, `ALT`, `SPACE`) + Mouse + Dot |
+| `dawnstreamkit-wasd-zxcv.json` | `424 x 366` | `0` | Extended WASD + ZXCV keyboard cluster only |
 | `dawnstreamkit-wasd-mouse-nomove.json` | `628 x 294` | `0` | Gaming WASD cluster + clean minimalist mouse |
 | `dawnstreamkit-wasd-compact-mouse.json` | `556 x 294` | `8` | Compact WASD (`TAB`, `QWE`, `SHIFT`, `ASD`, `CTRL`, `SPACE`) + Mouse |
 | `dawnstreamkit-wasd-only.json` | `424 x 294` | `0` | Gaming WASD keyboard cluster only |
 | `dawnstreamkit-mouse-only.json` | `208 x 294` | `8` | Gaming mouse + orbital tracking dot only |
+| `dawnstreamkit-osu-std.json` | `194 x 108` | `0` | osu! Standard (`Z`, `X`) minimalist rhythm pair |
+| `dawnstreamkit-osu-mouse.json` | `398 x 294` | `8` | osu! Standard (`Z`, `X`) + gaming mouse & orbital tracking dot |
+| `dawnstreamkit-osu-4k.json` | `328 x 100` | `0` | osu! Mania 4K (`D`, `F`, `J`, `K`) bar |
 
 ## Quick Start
 
