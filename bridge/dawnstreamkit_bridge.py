@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import socket
 import sys
 import threading
 import time
@@ -482,7 +483,7 @@ class RawInputListener:
     def _wnd_proc(self, hwnd: Any, msg: int, wparam: int, lparam: int) -> int:
         if msg == WM_INPUT:
             self._read_wm_input(lparam)
-            return 0
+            return self._user32.DefWindowProcW(hwnd, msg, wparam, lparam)
         if msg == WM_CLOSE:
             self._unregister_devices()
             self._user32.DestroyWindow(hwnd)
@@ -606,13 +607,24 @@ class RawInputListener:
 
 class DawnStreamKitHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = True
+    allow_reuse_address = False
 
     def __init__(self, server_address: tuple[str, int], hub: InputStateHub, port: int) -> None:
         self.hub = hub
         self.port = port
         self.admin = is_admin()
         super().__init__(server_address, DawnStreamKitHandler)
+
+    def server_bind(self) -> None:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        _, exc, _ = sys.exc_info()
+        if isinstance(exc, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
 
 
 class DawnStreamKitHandler(BaseHTTPRequestHandler):
@@ -772,6 +784,19 @@ def run_self_test() -> None:
     assert any(item["dx"] == 18 and item["dy"] == -11 for item in drained)
     hub.remove_client(q)
 
+    s1 = DawnStreamKitHTTPServer(("127.0.0.1", 0), hub, 0)
+    try:
+        bound_port = s1.server_address[1]
+        second_failed = False
+        try:
+            s2 = DawnStreamKitHTTPServer(("127.0.0.1", bound_port), hub, bound_port)
+            s2.server_close()
+        except OSError:
+            second_failed = True
+        assert second_failed, f"Expected exclusive bind failure on port {bound_port}"
+    finally:
+        s1.server_close()
+
     print("SELF_TEST_OK=True")
 
 
@@ -807,15 +832,24 @@ def main() -> None:
     listener = RawInputListener(hub)
     listener.start()
 
-    server = DawnStreamKitHTTPServer(("127.0.0.1", args.port), hub, args.port)
-    print_banner(server)
     try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print("\nStopping DAWNSTREAMKIT Bridge...")
+        try:
+            server = DawnStreamKitHTTPServer(("127.0.0.1", args.port), hub, args.port)
+        except OSError as exc:
+            raise RuntimeError(
+                f"Port {args.port} is already in use by another process. "
+                f"Close the other bridge window or pass --port <port>. ({exc})"
+            ) from exc
+
+        print_banner(server)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("\nStopping DAWNSTREAMKIT Bridge...")
+        finally:
+            server.shutdown()
+            server.server_close()
     finally:
-        server.shutdown()
-        server.server_close()
         listener.stop()
 
 
