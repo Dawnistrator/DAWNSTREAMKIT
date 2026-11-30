@@ -27,7 +27,10 @@ import {
   buildLayoutConfig,
   buildPackedAtlas,
   composeFrame,
+  normalizeHex,
+  resolveKeyStyle,
   resolvePreset,
+  syncReleaseTrails,
 } from "./js/dawnstreamkit-engine.js";
 
 const WHEEL_HOLD_MS = 150;
@@ -82,11 +85,26 @@ function parseCustomLabels() {
   return out;
 }
 
+function parseCustomColors() {
+  const out = {};
+  const raw = params.get("colors") || "";
+  for (const part of raw.split(",")) {
+    if (!part) continue;
+    const idx = part.indexOf(":");
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim().toLowerCase();
+    const hex = normalizeHex(part.slice(idx + 1).trim(), "");
+    if (key && hex) out[key] = hex;
+  }
+  return out;
+}
+
 const preset = resolvePreset(params.get("layout"));
 const built = buildLayoutConfig(preset, {
   zones: parseZones(preset),
   hiddenKeys: parseHiddenKeys(),
   customLabels: parseCustomLabels(),
+  customColors: parseCustomColors(),
 });
 const cfg = built.config;
 
@@ -94,6 +112,7 @@ const themeId = params.get("theme") || "obsidian";
 const baseTheme = THEMES[themeId] || THEMES.obsidian;
 const themeConfig = {
   theme: baseTheme.id,
+  keyStyle: resolveKeyStyle(params.get("style")),
   keySurface: params.get("keySurface") || baseTheme.keySurface,
   keyText: params.get("keyText") || baseTheme.keyText,
   accent: params.get("accent") || baseTheme.accent,
@@ -103,6 +122,9 @@ const themeConfig = {
   opacity: numParam("opacity", 100, 50, 100) / 100,
 };
 
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const pressDepth = reducedMotion ? 0 : numParam("depth", 1, 0, 3);
+const trailMs = reducedMotion ? 0 : numParam("trail", 90, 0, 240);
 const sens = numParam("sens", 20, 1, 500);
 const deadzone = numParam("deadzone", 1, 0, 500);
 const decayMs = numParam("decay", 110, 20, 1000);
@@ -121,6 +143,8 @@ const atlasCanvas = buildPackedAtlas(cfg, themeConfig);
 const state = {
   keys: new Set(),
   mouse: new Set(),
+  keyTrails: new Map(),
+  mouseTrails: new Map(),
   wheelDir: null,
   wheelSeq: 0,
   wheelTime: 0,
@@ -143,6 +167,7 @@ function attachBrowserDemoInput() {
   window.addEventListener("keydown", (e) => {
     const code = DOM_CODE_TO_SCANCODE[e.code];
     if (!code) return;
+    state.keyTrails.delete(code);
     if (!state.keys.has(code)) {
       state.keys.add(code);
       dirty = true;
@@ -151,20 +176,29 @@ function attachBrowserDemoInput() {
   window.addEventListener("keyup", (e) => {
     const code = DOM_CODE_TO_SCANCODE[e.code];
     if (!code) return;
-    if (state.keys.delete(code)) dirty = true;
+    if (state.keys.delete(code)) {
+      if (trailMs > 0) state.keyTrails.set(code, performance.now());
+      dirty = true;
+    }
   });
   window.addEventListener("mousedown", (e) => {
     const map = { 0: 1, 1: 3, 2: 2, 3: 4, 4: 5 };
     const btn = map[e.button];
-    if (btn && !state.mouse.has(btn)) {
-      state.mouse.add(btn);
-      dirty = true;
+    if (btn) {
+      state.mouseTrails.delete(btn);
+      if (!state.mouse.has(btn)) {
+        state.mouse.add(btn);
+        dirty = true;
+      }
     }
   });
   window.addEventListener("mouseup", (e) => {
     const map = { 0: 1, 1: 3, 2: 2, 3: 4, 4: 5 };
     const btn = map[e.button];
-    if (btn && state.mouse.delete(btn)) dirty = true;
+    if (btn && state.mouse.delete(btn)) {
+      if (trailMs > 0) state.mouseTrails.set(btn, performance.now());
+      dirty = true;
+    }
   });
   window.addEventListener("wheel", (e) => {
     if (e.deltaY === 0) return;
@@ -187,6 +221,8 @@ function attachBrowserDemoInput() {
   window.addEventListener("blur", () => {
     state.keys.clear();
     state.mouse.clear();
+    state.keyTrails.clear();
+    state.mouseTrails.clear();
     dirty = true;
   });
 }
@@ -204,12 +240,17 @@ function connectBridge() {
       es.onmessage = (ev) => {
         try {
           const data = JSON.parse(ev.data);
-          state.keys = new Set(Array.isArray(data.keys) ? data.keys : []);
-          state.mouse = new Set(Array.isArray(data.mouse) ? data.mouse : []);
+          const nextKeys = new Set(Array.isArray(data.keys) ? data.keys : []);
+          const nextMouse = new Set(Array.isArray(data.mouse) ? data.mouse : []);
+          const now = performance.now();
+          syncReleaseTrails(state.keys, nextKeys, state.keyTrails, now, trailMs);
+          syncReleaseTrails(state.mouse, nextMouse, state.mouseTrails, now, trailMs);
+          state.keys = nextKeys;
+          state.mouse = nextMouse;
           if (typeof data.wheel_seq === "number" && data.wheel_seq !== state.wheelSeq) {
             state.wheelSeq = data.wheel_seq;
             state.wheelDir = data.wheel || null;
-            state.wheelTime = performance.now();
+            state.wheelTime = now;
           }
           if (typeof data.dx === "number") state.pendingDx += data.dx;
           if (typeof data.dy === "number") state.pendingDy += data.dy;
@@ -258,14 +299,19 @@ function tick(now) {
   }
 
   if (dirty) {
-    dirty = state.wheelActive || state.dotX !== 0 || state.dotY !== 0;
-    composeFrame(ctx, atlasCanvas, cfg, state, { scale });
+    const hasTrails = composeFrame(ctx, atlasCanvas, cfg, state, {
+      scale,
+      now,
+      trailMs,
+      pressDepth,
+    });
+    dirty = hasTrails || state.wheelActive || state.dotX !== 0 || state.dotY !== 0;
   }
 
   requestAnimationFrame(tick);
 }
 
-composeFrame(ctx, atlasCanvas, cfg, state, { scale });
+composeFrame(ctx, atlasCanvas, cfg, state, { scale, now: performance.now(), trailMs, pressDepth });
 connectBridge();
 requestAnimationFrame(tick);
 </script>

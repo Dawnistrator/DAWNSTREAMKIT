@@ -19,12 +19,14 @@ REQUIRED_WEB_ASSETS = (
     "favicon.svg",
     "css/studio.css",
     "js/dawnstreamkit-engine.js",
+    "js/profile-store.js",
     "js/zip-builder.js",
     "js/studio.js",
 )
 
 JS_FILES = (
     "js/dawnstreamkit-engine.js",
+    "js/profile-store.js",
     "js/zip-builder.js",
     "js/studio.js",
 )

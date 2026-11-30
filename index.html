@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="description" content="DAWNSTREAMKIT: Open-source OBS Studio and Streamlabs Desktop input overlay studio with 104-key customization, client-side OBS pack export, and read-only Windows Raw Input bridge." />
+<meta name="description" content="DAWNSTREAMKIT: Open-source OBS Studio and Streamlabs Desktop input overlay studio with 104-key customization, profiles, client-side OBS pack export, and read-only Windows Raw Input bridge." />
 <meta name="color-scheme" content="light dark" />
 <script>
 try {
@@ -84,6 +84,11 @@ try {
           <label class="field-label" for="keyLabelInput">Custom label</label>
           <input id="keyLabelInput" class="key-label-input" type="text" maxlength="12" placeholder="Select a key" disabled />
         </div>
+        <div class="key-color-group">
+          <label class="field-label" for="keyColorPicker">Key color</label>
+          <input id="keyColorPicker" class="key-color-picker" type="color" value="#F59E0B" disabled />
+          <button type="button" id="clearKeyColorBtn" class="btn btn-compact" disabled>Clear Color</button>
+        </div>
         <div class="key-editor-actions">
           <button type="button" id="toggleHideKeyBtn" class="btn" disabled>Hide Key</button>
           <button type="button" id="resetCustomKeysBtn" class="btn">Reset Keys</button>
@@ -91,7 +96,7 @@ try {
       </div>
 
       <p id="stageHint" class="stage-hint">
-        Press any key or click inside the preview to test inputs. Enable Customize Keys to rename or hide individual keys.
+        Press any key or click inside the preview to test inputs. Enable Customize Keys to rename, recolor, or hide individual keys.
       </p>
     </section>
 
@@ -103,6 +108,7 @@ try {
           <button type="button" id="tab-layout" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-layout" tabindex="0">Layout &amp; Zones</button>
           <button type="button" id="tab-appearance" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-appearance" tabindex="-1">Appearance</button>
           <button type="button" id="tab-physics" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-physics" tabindex="-1">Mouse &amp; Physics</button>
+          <button type="button" id="tab-profiles" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-profiles" tabindex="-1">Profiles</button>
         </div>
 
         <div id="panel-layout" class="tab-panel" role="tabpanel" aria-labelledby="tab-layout">
@@ -144,6 +150,11 @@ try {
           </div>
 
           <div class="sub-section">
+            <h3 class="sub-heading">Keycap style</h3>
+            <div id="keyStyleGrid" class="style-grid" role="group" aria-label="Keycap style"></div>
+          </div>
+
+          <div class="sub-section">
             <h3 class="sub-heading">Custom colors</h3>
             <div id="colorGrid" class="color-grid"></div>
             <div class="contrast-row">
@@ -153,7 +164,7 @@ try {
           </div>
 
           <div class="sub-section">
-            <h3 class="sub-heading">Key geometry</h3>
+            <h3 class="sub-heading">Key geometry &amp; press feel</h3>
             <div class="slider-grid">
               <div class="slider-field">
                 <div class="slider-top">
@@ -169,6 +180,22 @@ try {
                   <output id="opacityOut" for="opacityRange">100%</output>
                 </div>
                 <input id="opacityRange" type="range" min="50" max="100" step="5" value="100" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-top">
+                  <label for="depthRange">Press depth</label>
+                  <output id="depthOut" for="depthRange">1 px</output>
+                </div>
+                <input id="depthRange" type="range" min="0" max="3" step="1" value="1" />
+              </div>
+
+              <div class="slider-field">
+                <div class="slider-top">
+                  <label for="trailRange">Release trail</label>
+                  <output id="trailOut" for="trailRange">90 ms</output>
+                </div>
+                <input id="trailRange" type="range" min="0" max="240" step="10" value="90" />
               </div>
             </div>
           </div>
@@ -207,11 +234,54 @@ try {
             </p>
           </div>
         </div>
+
+        <div id="panel-profiles" class="tab-panel" role="tabpanel" aria-labelledby="tab-profiles" hidden>
+          <div class="sub-section">
+            <h3 class="sub-heading">Saved profiles</h3>
+            <div id="profileList" class="profile-list"></div>
+          </div>
+
+          <div class="sub-section">
+            <h3 class="sub-heading">Manage profile</h3>
+            <div class="profile-manage-row">
+              <label class="field-label" for="profileNameInput">Profile name</label>
+              <input id="profileNameInput" class="text-input" type="text" maxlength="32" placeholder="My Stream Profile" />
+            </div>
+            <div class="profile-actions">
+              <button type="button" id="renameProfileBtn" class="btn">Rename</button>
+              <button type="button" id="newProfileBtn" class="btn">New Profile</button>
+              <button type="button" id="duplicateProfileBtn" class="btn">Duplicate</button>
+              <button type="button" id="deleteProfileBtn" class="btn">Delete</button>
+            </div>
+          </div>
+
+          <div class="sub-section">
+            <h3 class="sub-heading">Import &amp; export</h3>
+            <div class="profile-actions">
+              <button type="button" id="exportProfileBtn" class="btn">Export Profile (.json)</button>
+              <button type="button" id="importProfileBtn" class="btn">Import Profile (.json)</button>
+              <input id="importProfileFile" type="file" accept=".json,application/json" hidden />
+            </div>
+          </div>
+
+          <div class="sub-section">
+            <h3 class="sub-heading">Starter templates</h3>
+            <div id="starterTemplates" class="template-grid"></div>
+          </div>
+        </div>
       </section>
 
       <aside class="workbench-panel output-panel" aria-labelledby="exportHeading">
         <div class="panel-head">
           <h2 id="exportHeading" class="panel-title">Export &amp; Browser Source</h2>
+        </div>
+
+        <div class="profile-bar">
+          <div class="profile-bar-top">
+            <label class="field-label" for="quickProfileSelect">Active profile</label>
+            <span id="saveStateLabel" class="save-badge">Auto-saved</span>
+          </div>
+          <select id="quickProfileSelect" name="activeProfile" class="profile-select"></select>
         </div>
 
         <div class="export-stack">
@@ -267,7 +337,7 @@ try {
         </div>
         <div class="spec-block">
           <h3>Dynamic 3 px Shelf Atlas</h3>
-          <p>Packs every visible key and custom label into a crisp RGBA sprite sheet clipped to exact bounds so normal, pressed, and scroll wheel states match <code>input-overlay</code> v5.0.6.</p>
+          <p>Packs every visible key, custom label, and per-key accent into a crisp RGBA sprite sheet clipped to exact bounds for <code>input-overlay</code> v5.0.6.</p>
         </div>
         <div class="spec-block">
           <h3>Zero-Dependency OBS Pack</h3>

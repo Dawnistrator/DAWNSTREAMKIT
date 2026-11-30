@@ -20,7 +20,7 @@
   --warn-border: light-dark(#B45309, #9A671A);
   --warn-text: light-dark(#78350F, #FCD34D);
   --err-border: light-dark(#DC2626, #EF4444);
-  --err-text: light-dark(#B91C1C, #FCA5A5);
+  --err-text: light-dark(#991B1B, #FCA5A5);
   --slider-track: light-dark(#7C8190, #6A7080);
   --shadow-surface: light-dark(0 1px 2px rgba(20, 21, 25, 0.05), none);
 
@@ -93,7 +93,7 @@ button, a[href], select, input[type="color"], input[type="range"], input[type="c
   cursor: pointer;
 }
 
-button:disabled, input:disabled {
+button:disabled, input:disabled, select:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -364,6 +364,14 @@ button:disabled, input:disabled {
   font-weight: 600;
 }
 
+.btn-danger-armed,
+.btn-danger-armed:hover:not(:disabled) {
+  border-color: var(--err-border);
+  background: var(--surface-3);
+  color: var(--err-text);
+  font-weight: 600;
+}
+
 /* --- Stage Box & Key Editor Bar --- */
 
 .stage-box {
@@ -450,26 +458,52 @@ button:disabled, input:disabled {
   color: var(--text);
 }
 
-.key-label-group {
+.key-label-group,
+.key-color-group {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1 1 220px;
   min-width: 0;
 }
 
-.key-label-input {
+.key-label-group {
+  flex: 1 1 200px;
+}
+
+.key-color-group {
+  flex: 0 1 auto;
+}
+
+.key-label-input,
+.text-input {
   min-width: 0;
   width: 100%;
-  max-width: 180px;
   min-height: 44px;
   padding: 8px 12px;
   border-radius: 8px;
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--text);
-  font-family: var(--font-mono);
   font-size: 0.875rem;
+}
+
+.key-label-input {
+  max-width: 164px;
+  font-family: var(--font-mono);
+}
+
+.text-input {
+  font-family: inherit;
+}
+
+.key-color-picker {
+  width: 40px;
+  height: 40px;
+  padding: 2px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  flex-shrink: 0;
 }
 
 .key-editor-actions {
@@ -509,7 +543,7 @@ button:disabled, input:disabled {
 .tab-btn {
   flex: 1 1 auto;
   min-height: 44px;
-  padding: 8px 16px;
+  padding: 8px 12px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -646,7 +680,7 @@ button:disabled, input:disabled {
   flex-shrink: 0;
 }
 
-/* --- Themes, Colors & Contrast --- */
+/* --- Themes, Keycap Styles, Colors & Contrast --- */
 
 .theme-grid {
   display: grid;
@@ -690,6 +724,48 @@ button:disabled, input:disabled {
   grid-template-columns: 1fr 1fr;
   overflow: hidden;
   flex-shrink: 0;
+}
+
+.style-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.style-btn {
+  min-height: 52px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  transition: border-color var(--dur-ui) var(--ease-ui), background-color var(--dur-ui) var(--ease-ui);
+}
+
+.style-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+
+.style-btn[aria-pressed="true"] {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--ui-accent);
+}
+
+.style-btn .s-title {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.style-btn .s-desc {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
 }
 
 .color-grid {
@@ -765,12 +841,191 @@ button:disabled, input:disabled {
   font-family: var(--font-mono);
 }
 
+/* --- Profiles Tab & Quick Switcher --- */
+
+.profile-bar {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.profile-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.save-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  color: var(--ok-text);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.profile-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+@supports (appearance: base-select) {
+  .profile-select,
+  .profile-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .profile-select::picker(select) {
+    min-width: 240px;
+    padding: 4px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  }
+
+  .profile-select::picker-icon {
+    color: var(--ui-accent);
+  }
+
+  .profile-select option {
+    min-height: 40px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .profile-select option:hover {
+    background: var(--surface-2);
+  }
+
+  .profile-select option::checkmark {
+    color: var(--ui-accent);
+  }
+}
+
+.profile-list {
+  display: grid;
+  gap: 8px;
+}
+
+.profile-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  transition: border-color var(--dur-ui) var(--ease-ui), background-color var(--dur-ui) var(--ease-ui);
+}
+
+.profile-row:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+
+.profile-row[aria-pressed="true"] {
+  border-color: var(--ui-accent);
+  background: var(--ui-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--ui-accent);
+}
+
+.profile-row-name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-row-meta {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.profile-manage-row {
+  display: grid;
+  gap: 8px;
+}
+
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.template-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.template-btn {
+  min-height: 56px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  transition: border-color var(--dur-ui) var(--ease-ui), background-color var(--dur-ui) var(--ease-ui);
+}
+
+.template-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+
+.template-btn .t-name {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.template-btn .t-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
 /* --- Sliders (Native Range Styling) --- */
 
 .slider-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(192px, 1fr));
   gap: 8px;
+}
+
+#panel-appearance .slider-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .slider-field {
@@ -1052,14 +1307,10 @@ input[type="range"]:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .preset-list {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .theme-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
+  .preset-list,
+  .theme-grid,
+  .style-grid,
+  .template-grid,
   .specs-strip {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -1087,21 +1338,20 @@ input[type="range"]:focus-visible {
     padding: 12px;
   }
 
-  .seg-btn {
-    min-height: 44px;
-  }
-
+  .seg-btn,
   .btn-compact {
     min-height: 44px;
   }
 
   .color-inputs input[type="color"],
-  .hex-input {
+  .hex-input,
+  .key-color-picker {
     min-height: 44px;
     height: 44px;
   }
 
-  .color-inputs input[type="color"] {
+  .color-inputs input[type="color"],
+  .key-color-picker {
     width: 44px;
   }
 
@@ -1111,13 +1361,13 @@ input[type="range"]:focus-visible {
 
   .preset-list,
   .theme-grid,
+  .style-grid,
   .zones-grid,
   .color-grid,
   .slider-grid,
-  .specs-strip {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
+  #panel-appearance .slider-grid,
+  .template-grid,
+  .specs-strip,
   .export-secondary {
     grid-template-columns: minmax(0, 1fr);
   }

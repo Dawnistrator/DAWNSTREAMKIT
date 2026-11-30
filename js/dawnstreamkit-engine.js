@@ -1,7 +1,18 @@
 // DAWNSTREAMKIT Overlay Engine: 104-key ANSI + gaming WASD presets, dynamic 3px-gutter
-// shelf atlas packer, 6 WCAG AA themes, and Canvas 2D compositor.
+// shelf atlas packer, 6 WCAG AA themes, keycap style presets, and Canvas 2D compositor.
 
 export const INNER_BORDER = 3;
+
+export const KEYCAP_STYLES = [
+  { id: "sculpted", label: "Sculpted 3D", desc: "Beveled mechanical keycap" },
+  { id: "flat",     label: "Flat Matte",  desc: "Solid minimal keycap" },
+  { id: "outline",  label: "Outline",     desc: "Wireframe idle, solid press" },
+];
+
+export function resolveKeyStyle(styleId) {
+  const raw = String(styleId || "").trim().toLowerCase();
+  return KEYCAP_STYLES.some((s) => s.id === raw) ? raw : "sculpted";
+}
 
 // --- 64px Gaming WASD Sprites (for compact gaming presets) ---
 export const WASD_KEYS = {
@@ -408,6 +419,7 @@ export function buildLayoutConfig(presetOrId, options = {}) {
   const preset = typeof presetOrId === "string" ? resolvePreset(presetOrId) : (presetOrId || PRESETS[0]);
   const hiddenKeys = options.hiddenKeys instanceof Set ? options.hiddenKeys : new Set(options.hiddenKeys || []);
   const customLabels = options.customLabels || {};
+  const customColors = options.customColors || {};
 
   let rawStatic = [];
   let rawInteractive = [];
@@ -443,6 +455,7 @@ export function buildLayoutConfig(presetOrId, options = {}) {
       if (k.inFnRow && !zones.fn) continue;
       if (k.zone !== "main" && !zones[k.zone]) continue;
       const dx = k.zone === "nav" ? navDx : (k.zone === "num" ? numDx : 0);
+      const keyColor = customColors[k.id] ? normalizeHex(customColors[k.id], "") : "";
       rawInteractive.push({
         id: k.id,
         type: 1,
@@ -453,6 +466,7 @@ export function buildLayoutConfig(presetOrId, options = {}) {
         h: k.h,
         label: customLabels[k.id] || k.label,
         kind: k.kind,
+        keyColor: keyColor || null,
       });
     }
 
@@ -512,6 +526,10 @@ export function buildLayoutConfig(presetOrId, options = {}) {
 
     for (const el of rawInteractive) {
       if (customLabels[el.id]) el.label = customLabels[el.id];
+      if (el.type === 1 && customColors[el.id]) {
+        const keyColor = normalizeHex(customColors[el.id], "");
+        if (keyColor) el.keyColor = keyColor;
+      }
     }
   }
 
@@ -526,6 +544,7 @@ export function buildLayoutConfig(presetOrId, options = {}) {
       w: el.w,
       h: el.h,
       hidden: hiddenKeys.has(el.id),
+      keyColor: el.keyColor || null,
     }));
 
   const visibleElements = [...rawStatic, ...rawInteractive, ...rawTop].filter(
@@ -678,8 +697,34 @@ function buildPaletteTokens(cfg) {
     padBgInner: isLightKeycap ? mixHex(keySurface, "#E2E8F0", 0.35) : mixHex(keySurface, "#FFFFFF", 0.04),
     ledCore: base.ledCore,
     ledRing: base.ledRing,
+    keyStyle: resolveKeyStyle(cfg.keyStyle),
     radius: Math.max(4, Math.min(14, Number(cfg.radius ?? 10))),
     opacity: Math.max(0.5, Math.min(1, Number(cfg.opacity ?? 1))),
+  };
+}
+
+function buildKeyPaletteOverride(basePal, keyColor) {
+  const c = normalizeHex(keyColor, "");
+  if (!c) return basePal;
+  const isLightKeycap = relativeLuminance(basePal.keySurface) > 0.42;
+  const isLightAccent = relativeLuminance(c) > 0.45;
+  const pressedText =
+    contrastRatio("#111214", c) >= contrastRatio("#FFFFFF", c) ? "#111214" : "#FFFFFF";
+  return {
+    ...basePal,
+    surfaceTop: isLightKeycap ? mixHex(basePal.surfaceTop, c, 0.14) : mixHex(basePal.surfaceTop, c, 0.16),
+    surfaceBot: isLightKeycap ? mixHex(basePal.surfaceBot, c, 0.12) : mixHex(basePal.surfaceBot, c, 0.14),
+    heroSurfaceTop: isLightKeycap ? mixHex(basePal.keySurface, c, 0.18) : mixHex(basePal.keySurface, c, 0.20),
+    heroSurfaceBot: isLightKeycap ? mixHex(basePal.surfaceBot, c, 0.16) : mixHex(basePal.surfaceBot, c, 0.16),
+    border: mixHex(basePal.border, c, 0.72),
+    borderHero: mixHex(basePal.border, c, 0.85),
+    accent: c,
+    accentTop: mixHex(c, "#FFFFFF", isLightAccent ? 0.25 : 0.16),
+    accentBot: mixHex(c, "#000000", isLightAccent ? 0.14 : 0.22),
+    accentRim: mixHex(c, "#FFFFFF", 0.55),
+    accentBase: mixHex(c, "#000000", 0.58),
+    pressedText,
+    customKeyAccent: c,
   };
 }
 
@@ -736,14 +781,110 @@ function drawClippedCell(ctx, x, y, w, h, fn) {
   ctx.restore();
 }
 
-function drawKeycapCell(ctx, spec, x, y, pressed, pal) {
-  const { w, h, label, kind, id } = spec;
+function drawKeyIndicatorAndLabel(ctx, spec, x, w, h, fy, fh, fw, pressed, pal) {
+  const { label, kind, id } = spec;
+  const compact = h <= 46;
+  let textCy = fy + fh * 0.51;
+
+  if (kind === "hero" || spec.keyColor) {
+    const bw = w <= 48 ? 10 : 14;
+    const by = fy + fh - (w <= 48 ? 4.0 : 5.2);
+    roundedRectPath(ctx, x + (w - bw) / 2, by, bw, 2, 1);
+    ctx.fillStyle = pressed ? rgbaStr(pal.pressedText, 0.45) : rgbaStr(pal.accent, 0.75);
+    ctx.fill();
+    if (w <= 48) textCy -= 1.2;
+  } else if (id === "space") {
+    const bw = Math.min(54, Math.round(w * 0.2));
+    roundedRectPath(ctx, x + (w - bw) / 2, fy + fh - 5.2, bw, 2, 1);
+    ctx.fillStyle = pressed ? rgbaStr(pal.pressedText, 0.42) : rgbaStr(pal.accent, 0.48);
+    ctx.fill();
+    textCy -= 2.0;
+  }
+
+  const txt = String(label ?? "");
+  const isShort = txt.length <= 1;
+  const isCondensed = !isShort;
+  let fontSize;
+  if (kind === "hero" && isShort) {
+    fontSize = w <= 48 ? 15.5 : 22;
+  } else if (isShort) {
+    fontSize = compact ? (h <= 42 ? 13 : 14.5) : 19;
+  } else if (compact) {
+    fontSize = w <= 48 ? 10.5 : 11.8;
+  } else {
+    fontSize = 13.0;
+  }
+
+  const family = isCondensed
+    ? '"Bahnschrift SemiCondensed", Bahnschrift, "Segoe UI", system-ui, sans-serif'
+    : 'Bahnschrift, "Segoe UI", system-ui, sans-serif';
+  const weight = isShort ? 700 : 600;
+  const maxW = fw - 5;
+
+  ctx.font = `${weight} ${fontSize}px ${family}`;
+  while (fontSize > 7.5 && ctx.measureText(txt).width > maxW) {
+    fontSize -= 0.75;
+    ctx.font = `${weight} ${fontSize}px ${family}`;
+  }
+
+  ctx.fillStyle = pressed
+    ? pal.pressedText
+    : (kind === "hero" || spec.keyColor ? pal.keyText : (kind === "sec" ? pal.secText : pal.modText));
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(txt, x + w / 2, textCy + 0.5);
+}
+
+function drawKeycapCell(ctx, spec, x, y, pressed, basePal) {
+  const pal = spec.keyColor ? buildKeyPaletteOverride(basePal, spec.keyColor) : basePal;
+  const { w, h, kind } = spec;
   const compact = h <= 46;
   const rxOuter = compact ? Math.max(4, Math.min(8, pal.radius - 2)) : pal.radius;
   const rxFace = Math.max(3, rxOuter - 2);
 
   drawClippedCell(ctx, x, y, w, h, () => {
     ctx.globalAlpha = pal.opacity;
+
+    if (pal.keyStyle === "flat") {
+      const fx = x + 1;
+      const fy = y + 1;
+      const fw = w - 2;
+      const fh = h - 2;
+      roundedRectPath(ctx, fx, fy, fw, fh, rxOuter);
+      if (pressed) {
+        ctx.fillStyle = pal.accent;
+      } else {
+        ctx.fillStyle = spec.keyColor ? mixHex(pal.keySurface, pal.accent, 0.16) : pal.keySurface;
+      }
+      ctx.fill();
+      ctx.lineWidth = pressed ? 1.3 : 1.25;
+      ctx.strokeStyle = pressed ? pal.accentRim : (spec.keyColor || kind === "hero" ? pal.borderHero : pal.border);
+      ctx.stroke();
+      drawKeyIndicatorAndLabel(ctx, spec, x, w, h, fy, fh, fw - 4, pressed, pal);
+      return;
+    }
+
+    if (pal.keyStyle === "outline") {
+      const fx = x + 1.25;
+      const fy = y + 1.25;
+      const fw = w - 2.5;
+      const fh = h - 2.5;
+      roundedRectPath(ctx, fx, fy, fw, fh, rxOuter);
+      if (pressed) {
+        ctx.fillStyle = pal.accent;
+        ctx.fill();
+        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = pal.accentRim;
+      } else {
+        ctx.fillStyle = rgbaStr(spec.keyColor ? pal.accent : pal.keySurface, spec.keyColor ? 0.16 : 0.28);
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = spec.keyColor ? pal.accent : (kind === "hero" ? pal.borderHero : pal.border);
+      }
+      ctx.stroke();
+      drawKeyIndicatorAndLabel(ctx, spec, x, w, h, fy, fh, fw - 4, pressed, pal);
+      return;
+    }
 
     const ox = x + 0.75;
     const oy = y + 0.75;
@@ -763,7 +904,7 @@ function drawKeycapCell(ctx, spec, x, y, pressed, pal) {
     ctx.fillStyle = pressed ? pal.accentBase : pal.chassis;
     ctx.fill();
     ctx.lineWidth = pressed ? 1.3 : 1.15;
-    ctx.strokeStyle = pressed ? pal.accentRim : (kind === "hero" ? pal.borderHero : pal.border);
+    ctx.strokeStyle = pressed ? pal.accentRim : (kind === "hero" || spec.keyColor ? pal.borderHero : pal.border);
     ctx.stroke();
 
     // Raised top face
@@ -773,7 +914,7 @@ function drawKeycapCell(ctx, spec, x, y, pressed, pal) {
       g.addColorStop(0, pal.accentTop);
       g.addColorStop(0.55, pal.accent);
       g.addColorStop(1, pal.accentBot);
-    } else if (kind === "hero") {
+    } else if (kind === "hero" || spec.keyColor) {
       g.addColorStop(0, pal.heroSurfaceTop);
       g.addColorStop(1, pal.heroSurfaceBot);
     } else {
@@ -795,56 +936,7 @@ function drawKeycapCell(ctx, spec, x, y, pressed, pal) {
     ctx.strokeStyle = pressed ? rgbaStr("#FFFFFF", 0.65) : rgbaStr(pal.highlight, 0.75);
     ctx.stroke();
 
-    // Hero / Space subtle indicator bar
-    let textCy = fy + fh * 0.51;
-    if (kind === "hero") {
-      const bw = w <= 48 ? 10 : 14;
-      const by = fy + fh - (w <= 48 ? 4.0 : 5.2);
-      roundedRectPath(ctx, x + (w - bw) / 2, by, bw, 2, 1);
-      ctx.fillStyle = pressed ? rgbaStr(pal.pressedText, 0.45) : rgbaStr(pal.accent, 0.7);
-      ctx.fill();
-      if (w <= 48) textCy -= 1.2;
-    } else if (id === "space") {
-      const bw = Math.min(54, Math.round(w * 0.2));
-      roundedRectPath(ctx, x + (w - bw) / 2, fy + fh - 5.2, bw, 2, 1);
-      ctx.fillStyle = pressed ? rgbaStr(pal.pressedText, 0.42) : rgbaStr(pal.accent, 0.48);
-      ctx.fill();
-      textCy -= 2.0;
-    }
-
-    // Typography with dynamic auto-fit for 44px keys & custom user labels
-    const txt = String(label ?? "");
-    const isShort = txt.length <= 1;
-    const isCondensed = !isShort;
-    let fontSize;
-    if (kind === "hero" && isShort) {
-      fontSize = w <= 48 ? 15.5 : 22;
-    } else if (isShort) {
-      fontSize = compact ? (h <= 42 ? 13 : 14.5) : 19;
-    } else if (compact) {
-      fontSize = w <= 48 ? 10.5 : 11.8;
-    } else {
-      fontSize = 13.0;
-    }
-
-    const family = isCondensed
-      ? '"Bahnschrift SemiCondensed", Bahnschrift, "Segoe UI", system-ui, sans-serif'
-      : 'Bahnschrift, "Segoe UI", system-ui, sans-serif';
-    const weight = isShort ? 700 : 600;
-    const maxW = fw - 5;
-
-    ctx.font = `${weight} ${fontSize}px ${family}`;
-    while (fontSize > 7.5 && ctx.measureText(txt).width > maxW) {
-      fontSize -= 0.75;
-      ctx.font = `${weight} ${fontSize}px ${family}`;
-    }
-
-    ctx.fillStyle = pressed
-      ? pal.pressedText
-      : (kind === "hero" ? pal.keyText : (kind === "sec" ? pal.secText : pal.modText));
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(txt, x + w / 2, textCy + 0.5);
+    drawKeyIndicatorAndLabel(ctx, spec, x, w, h, fy, fh, fw, pressed, pal);
   });
 }
 
@@ -856,23 +948,39 @@ function drawMouseBodyCell(ctx, ox, oy, variant, pal) {
   drawClippedCell(ctx, ox, oy, w, h, () => {
     ctx.globalAlpha = pal.opacity;
 
-    ctx.save();
-    ctx.translate(0, 1.5);
-    traceMouseShell(ctx, ox, oy);
-    ctx.fillStyle = rgbaStr("#000000", 0.35);
-    ctx.fill();
-    ctx.restore();
+    if (pal.keyStyle !== "outline") {
+      ctx.save();
+      ctx.translate(0, 1.5);
+      traceMouseShell(ctx, ox, oy);
+      ctx.fillStyle = rgbaStr("#000000", pal.keyStyle === "flat" ? 0.2 : 0.35);
+      ctx.fill();
+      ctx.restore();
+    }
 
     traceMouseShell(ctx, ox, oy);
-    const sg = ctx.createLinearGradient(0, oy + 4, 0, oy + 258);
-    sg.addColorStop(0, pal.mouseShellTop);
-    sg.addColorStop(0.55, pal.mouseShellMid);
-    sg.addColorStop(1, pal.mouseShellBot);
-    ctx.fillStyle = sg;
-    ctx.fill();
-    ctx.lineWidth = 1.3;
-    ctx.strokeStyle = pal.border;
-    ctx.stroke();
+    if (pal.keyStyle === "flat") {
+      ctx.fillStyle = pal.keySurface;
+      ctx.fill();
+      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = pal.border;
+      ctx.stroke();
+    } else if (pal.keyStyle === "outline") {
+      ctx.fillStyle = rgbaStr(pal.keySurface, 0.3);
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = pal.border;
+      ctx.stroke();
+    } else {
+      const sg = ctx.createLinearGradient(0, oy + 4, 0, oy + 258);
+      sg.addColorStop(0, pal.mouseShellTop);
+      sg.addColorStop(0.55, pal.mouseShellMid);
+      sg.addColorStop(1, pal.mouseShellBot);
+      ctx.fillStyle = sg;
+      ctx.fill();
+      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = pal.border;
+      ctx.stroke();
+    }
 
     ctx.strokeStyle = rgbaStr(pal.border, 0.55);
     ctx.lineWidth = 1;
@@ -1012,18 +1120,30 @@ function drawMouseButtonCell(ctx, spec, x, y, pressed, pal) {
     drawClippedCell(ctx, x, y, w, h, () => {
       ctx.globalAlpha = pal.opacity;
       traceMouseButtonPaddle(ctx, x, y + dy, mirrored);
-      const g = ctx.createLinearGradient(0, y + dy, 0, y + dy + h);
-      if (pressed) {
-        g.addColorStop(0, pal.accentTop);
-        g.addColorStop(1, pal.accentBot);
+      if (pal.keyStyle === "flat") {
+        ctx.fillStyle = pressed ? pal.accent : pal.keySurface;
+        ctx.fill();
+        ctx.lineWidth = pressed ? 1.3 : 1.25;
+        ctx.strokeStyle = pressed ? pal.accentRim : pal.border;
+      } else if (pal.keyStyle === "outline") {
+        ctx.fillStyle = pressed ? pal.accent : rgbaStr(pal.keySurface, 0.28);
+        ctx.fill();
+        ctx.lineWidth = pressed ? 1.35 : 1.6;
+        ctx.strokeStyle = pressed ? pal.accentRim : pal.border;
       } else {
-        g.addColorStop(0, pal.surfaceTop);
-        g.addColorStop(1, pal.surfaceBot);
+        const g = ctx.createLinearGradient(0, y + dy, 0, y + dy + h);
+        if (pressed) {
+          g.addColorStop(0, pal.accentTop);
+          g.addColorStop(1, pal.accentBot);
+        } else {
+          g.addColorStop(0, pal.surfaceTop);
+          g.addColorStop(1, pal.surfaceBot);
+        }
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.lineWidth = pressed ? 1.3 : 1.2;
+        ctx.strokeStyle = pressed ? pal.accentRim : pal.border;
       }
-      ctx.fillStyle = g;
-      ctx.fill();
-      ctx.lineWidth = pressed ? 1.3 : 1.2;
-      ctx.strokeStyle = pressed ? pal.accentRim : pal.border;
       ctx.stroke();
 
       ctx.font = '600 11.5px "Bahnschrift SemiCondensed", Bahnschrift, "Segoe UI", sans-serif';
@@ -1040,18 +1160,30 @@ function drawMouseButtonCell(ctx, spec, x, y, pressed, pal) {
     drawClippedCell(ctx, x, y, w, h, () => {
       ctx.globalAlpha = pal.opacity;
       roundedRectPath(ctx, bx, by, bw, bh, 4.5);
-      const g = ctx.createLinearGradient(0, by, 0, by + bh);
-      if (pressed) {
-        g.addColorStop(0, pal.accentTop);
-        g.addColorStop(1, pal.accentBot);
+      if (pal.keyStyle === "flat") {
+        ctx.fillStyle = pressed ? pal.accent : pal.keySurface;
+        ctx.fill();
+        ctx.lineWidth = pressed ? 1.25 : 1.2;
+        ctx.strokeStyle = pressed ? pal.accentRim : pal.borderHero;
+      } else if (pal.keyStyle === "outline") {
+        ctx.fillStyle = pressed ? pal.accent : rgbaStr(pal.keySurface, 0.28);
+        ctx.fill();
+        ctx.lineWidth = pressed ? 1.25 : 1.5;
+        ctx.strokeStyle = pressed ? pal.accentRim : pal.borderHero;
       } else {
-        g.addColorStop(0, pal.surfaceTop);
-        g.addColorStop(1, pal.surfaceBot);
+        const g = ctx.createLinearGradient(0, by, 0, by + bh);
+        if (pressed) {
+          g.addColorStop(0, pal.accentTop);
+          g.addColorStop(1, pal.accentBot);
+        } else {
+          g.addColorStop(0, pal.surfaceTop);
+          g.addColorStop(1, pal.surfaceBot);
+        }
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.lineWidth = pressed ? 1.2 : 1.1;
+        ctx.strokeStyle = pressed ? pal.accentRim : pal.borderHero;
       }
-      ctx.fillStyle = g;
-      ctx.fill();
-      ctx.lineWidth = pressed ? 1.2 : 1.1;
-      ctx.strokeStyle = pressed ? pal.accentRim : pal.borderHero;
       ctx.stroke();
 
       ctx.beginPath();
@@ -1071,20 +1203,32 @@ function drawWheelQuad(ctx, wx, wy, ww, wh, pal) {
     drawClippedCell(ctx, fx, wy, ww, wh, () => {
       ctx.globalAlpha = pal.opacity;
       roundedRectPath(ctx, fx + 2, wy + 2, ww - 4, wh - 4, 9);
-      const g = ctx.createLinearGradient(fx, 0, fx + ww, 0);
-      if (pressed) {
-        g.addColorStop(0, pal.accentBot);
-        g.addColorStop(0.5, pal.accentTop);
-        g.addColorStop(1, pal.accentBot);
+      if (pal.keyStyle === "flat") {
+        ctx.fillStyle = pressed ? pal.accent : pal.keySurface;
+        ctx.fill();
+        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = pressed ? pal.accentRim : pal.border;
+      } else if (pal.keyStyle === "outline") {
+        ctx.fillStyle = pressed ? pal.accent : rgbaStr(pal.keySurface, 0.28);
+        ctx.fill();
+        ctx.lineWidth = pressed ? 1.3 : 1.5;
+        ctx.strokeStyle = pressed ? pal.accentRim : pal.border;
       } else {
-        g.addColorStop(0, pal.surfaceBot);
-        g.addColorStop(0.5, pal.surfaceTop);
-        g.addColorStop(1, pal.surfaceBot);
+        const g = ctx.createLinearGradient(fx, 0, fx + ww, 0);
+        if (pressed) {
+          g.addColorStop(0, pal.accentBot);
+          g.addColorStop(0.5, pal.accentTop);
+          g.addColorStop(1, pal.accentBot);
+        } else {
+          g.addColorStop(0, pal.surfaceBot);
+          g.addColorStop(0.5, pal.surfaceTop);
+          g.addColorStop(1, pal.surfaceBot);
+        }
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = pressed ? pal.accentRim : pal.border;
       }
-      ctx.fillStyle = g;
-      ctx.fill();
-      ctx.lineWidth = 1.2;
-      ctx.strokeStyle = pressed ? pal.accentRim : pal.border;
       ctx.stroke();
 
       for (let ry = wy + 12; ry < wy + wh - 10; ry += 6) {
@@ -1192,7 +1336,7 @@ export function buildPackedAtlasForConfigs(layoutConfigs, themeConfig, targetCan
       let kindType;
 
       if (el.type === 1) {
-        key = `k:${el.w}x${el.h}:${el.kind || "sec"}:${el.label}`;
+        key = `k:${el.w}x${el.h}:${el.kind || "sec"}:${el.id === "space" ? "sp" : ""}:${el.label}:${el.keyColor || ""}`;
         cellW = el.w;
         cellH = el.h * 2 + INNER_BORDER;
         kindType = "key";
@@ -1315,6 +1459,7 @@ export function packPresetFamily(activePreset, customOptions, themeConfig) {
           zones,
           hiddenKeys: customOptions.hiddenKeys,
           customLabels: customOptions.customLabels,
+          customColors: customOptions.customColors,
         }),
       });
     }
@@ -1325,6 +1470,7 @@ export function packPresetFamily(activePreset, customOptions, themeConfig) {
         built: buildLayoutConfig(p, {
           hiddenKeys: customOptions.hiddenKeys,
           customLabels: customOptions.customLabels,
+          customColors: customOptions.customColors,
         }),
       });
     }
@@ -1344,25 +1490,62 @@ export function packPresetFamily(activePreset, customOptions, themeConfig) {
   };
 }
 
+export function syncReleaseTrails(prevSet, nextSet, trailsMap, now, trailMs) {
+  if (!trailsMap) return;
+  if (trailMs <= 0) {
+    trailsMap.clear();
+    return;
+  }
+  for (const code of prevSet) {
+    if (!nextSet.has(code)) trailsMap.set(code, now);
+  }
+  for (const code of nextSet) {
+    trailsMap.delete(code);
+  }
+}
+
 export function composeFrame(ctx, atlasCanvas, layoutCfg, state, options = {}) {
   const scale = Number(options.scale ?? 1);
+  const now = Number(options.now ?? performance.now());
+  const trailMs = Math.max(0, Number(options.trailMs ?? 0));
+  const pressDepth = Math.max(0, Math.min(3, Number(options.pressDepth ?? 0)));
   const w = layoutCfg.overlay_width;
   const h = layoutCfg.overlay_height;
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
+  let hasActiveTrails = false;
+
   for (const el of layoutCfg.elements) {
     const [mx, my, mw, mh] = el.mapping;
     const [px, py] = el.pos;
 
-    if (el.type === 1) {
-      const pressed = state.keys.has(el.code);
-      const sy = pressed ? my + mh + INNER_BORDER : my;
-      ctx.drawImage(atlasCanvas, mx, sy, mw, mh, px, py, mw, mh);
-    } else if (el.type === 3) {
-      const pressed = state.mouse.has(el.code);
-      const sy = pressed ? my + mh + INNER_BORDER : my;
-      ctx.drawImage(atlasCanvas, mx, sy, mw, mh, px, py, mw, mh);
+    if (el.type === 1 || el.type === 3) {
+      const isKey = el.type === 1;
+      const activeSet = isKey ? state.keys : state.mouse;
+      const trails = isKey ? state.keyTrails : state.mouseTrails;
+      const pressed = activeSet.has(el.code);
+
+      if (pressed) {
+        if (trails) trails.delete(el.code);
+        ctx.drawImage(atlasCanvas, mx, my + mh + INNER_BORDER, mw, mh, px, py + pressDepth, mw, mh);
+      } else {
+        ctx.drawImage(atlasCanvas, mx, my, mw, mh, px, py, mw, mh);
+        const relTime = trails && trailMs > 0 ? trails.get(el.code) : undefined;
+        if (relTime !== undefined) {
+          const elapsed = now - relTime;
+          if (elapsed < trailMs) {
+            const alpha = Math.max(0, Math.min(1, 1 - elapsed / trailMs));
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.drawImage(atlasCanvas, mx, my + mh + INNER_BORDER, mw, mh, px, py + pressDepth * alpha, mw, mh);
+            ctx.restore();
+            hasActiveTrails = true;
+          } else {
+            trails.delete(el.code);
+          }
+        }
+      }
     } else if (el.type === 4) {
       const midPressed = state.mouse.has(3);
       const baseX = midPressed ? mx + mw + INNER_BORDER : mx;
@@ -1384,4 +1567,6 @@ export function composeFrame(ctx, atlasCanvas, layoutCfg, state, options = {}) {
       ctx.drawImage(atlasCanvas, mx, my, mw, mh, px, py, mw, mh);
     }
   }
+
+  return hasActiveTrails;
 }

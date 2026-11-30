@@ -38,6 +38,7 @@ ALLOWED_ROUTES = {
     "/favicon.svg": ("favicon.svg", "image/svg+xml; charset=utf-8"),
     "/css/studio.css": ("css/studio.css", "text/css; charset=utf-8"),
     "/js/dawnstreamkit-engine.js": ("js/dawnstreamkit-engine.js", "application/javascript; charset=utf-8"),
+    "/js/profile-store.js": ("js/profile-store.js", "application/javascript; charset=utf-8"),
     "/js/zip-builder.js": ("js/zip-builder.js", "application/javascript; charset=utf-8"),
     "/js/studio.js": ("js/studio.js", "application/javascript; charset=utf-8"),
 }
