@@ -34,7 +34,7 @@ Every push and release runs `scripts/verify_repo.py` automatically in GitHub Act
 python scripts\verify_repo.py --require-node --run-self-test
 ```
 
-When downloading a GitHub Release archive, verify its SHA-256 hash in PowerShell against the published `SHA256SUMS.txt`:
+When downloading a GitHub Release archive, verify its SHA-256 hash in PowerShell against the published `SHA256SUMS.txt` or inspect the public [VirusTotal scan report for `dawnstreamkit-v1.0.0.zip`](https://www.virustotal.com/gui/file/5ad399af25f201b1afb7ea8efee7e99b4eac035aed7d42cc7c08d2b2794b1095):
 
 ```powershell
 Get-FileHash .\dawnstreamkit-v1.0.0.zip -Algorithm SHA256

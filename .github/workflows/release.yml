@@ -57,7 +57,9 @@ jobs:
             zip -r "dawnstreamkit-${TAG}.zip" "dawnstreamkit-${TAG}"
             sha256sum "dawnstreamkit-${TAG}.zip" "dawnstreamkit-${TAG}/bridge/dawnstreamkit_bridge.py" > SHA256SUMS.txt
           )
+          ZIP_SHA256="$(sha256sum "dist/dawnstreamkit-${TAG}.zip" | awk '{print $1}')"
           echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
+          echo "ZIP_SHA256=${ZIP_SHA256}" >> "$GITHUB_ENV"
 
       - name: Upload workflow build artifact
         uses: actions/upload-artifact@v4
@@ -75,11 +77,15 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${{ env.RELEASE_TAG }}"
+          ZIP_SHA256="${{ env.ZIP_SHA256 }}"
           NOTES_FILE="dist/release-notes.md"
           printf '%s\n' \
             "## DAWNSTREAMKIT ${TAG}" \
             "" \
             'Built and audited automatically from source via GitHub Actions (`verify_repo.py --require-node --run-self-test`).' \
+            "" \
+            "- **Archive SHA-256 (\`dawnstreamkit-${TAG}.zip\`):** \`${ZIP_SHA256}\`" \
+            "- **VirusTotal Lookup:** https://www.virustotal.com/gui/file/${ZIP_SHA256}" \
             "" \
             "### Verify Archive Integrity (PowerShell)" \
             '```powershell' \

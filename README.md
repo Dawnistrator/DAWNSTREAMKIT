@@ -3,6 +3,7 @@
 [![CI](https://github.com/Dawnistrator/DAWNSTREAMKIT/actions/workflows/ci.yml/badge.svg)](https://github.com/Dawnistrator/DAWNSTREAMKIT/actions/workflows/ci.yml)
 [![Live Web Demo](https://img.shields.io/badge/Live_Demo-GitHub_Pages-2ea44f)](https://dawnistrator.github.io/DAWNSTREAMKIT/)
 [![Security](https://img.shields.io/badge/Security-Read--Only_Raw_Input-blue.svg)](./SECURITY.md)
+[![VirusTotal](https://img.shields.io/badge/VirusTotal-v1.0.0_Scan-2ea44f.svg)](https://www.virustotal.com/gui/file/5ad399af25f201b1afb7ea8efee7e99b4eac035aed7d42cc7c08d2b2794b1095)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
 Open-source **OBS Studio** and **Streamlabs Desktop** Input Overlay Studio featuring a **customizable 104-key Full-Size ANSI layout**, **WASD + ZXCV & osu! presets**, **8 Curated Game Profiles**, **Multi-Profile Auto-Save**, **Per-Key Accent Colors**, **Keycap Styles** (`Sculpted 3D`, `Flat Matte`, `Outline`), client-side **OBS Pack (`.zip`)** export, and an optional plain-text **Windows Raw Input** local bridge.
@@ -23,7 +24,7 @@ Streamers and gamers are rightly cautious about anything that reads keyboard and
 - **No Unsigned `.exe` Binaries:** The optional bridge is single-file, plain-text Python 3 stdlib (`bridge/dawnstreamkit_bridge.py`, zero external `pip` dependencies, zero compilation or obfuscation). Open it in any editor to inspect every line.
 - **Read-Only Windows Raw Input (`WM_INPUT`):** Uses `RegisterRawInputDevices` (`RIDEV_INPUTSINK`) with **zero global hooks** (`SetWindowsHookEx`), **zero input injection** (`SendInput`), and **zero game process/memory access** (`OpenProcess` / `ReadProcessMemory`).
 - **Zero Internet Requests & Zero Disk Logging:** Binds strictly to loopback `127.0.0.1` (`SO_EXCLUSIVEADDRUSE`), makes zero outbound requests, and holds key states only in RAM while keys are pressed.
-- **Automated Audit & Release Checksums:** GitHub Actions runs [`scripts/verify_repo.py`](./scripts/verify_repo.py) on every commit and publishes SHA-256 checksums (`SHA256SUMS.txt`) alongside every GitHub Release.
+- **Automated Audit & Release Checksums:** GitHub Actions runs [`scripts/verify_repo.py`](./scripts/verify_repo.py) on every commit and publishes SHA-256 checksums (`SHA256SUMS.txt`) alongside every GitHub Release. Inspect the public [`dawnstreamkit-v1.0.0.zip` VirusTotal scan report](https://www.virustotal.com/gui/file/5ad399af25f201b1afb7ea8efee7e99b4eac035aed7d42cc7c08d2b2794b1095).
 
 ## Highlights
 
@@ -68,7 +69,7 @@ Streamers and gamers are rightly cautious about anything that reads keyboard and
 > **Note on Elevated Games & Anti-Cheat:** Windows UIPI blocks background input delivery from elevated Administrator processes to standard-user windows. Run `start-dawnstreamkit.bat` as Administrator when playing elevated titles (such as Genshin Impact, Honkai: Star Rail, Zenless Zone Zero, or Wuthering Waves). For titles using strict kernel anti-cheat drivers (such as Riot Vanguard), close the bridge and use Option 1 (**OBS Pack `.zip`**) instead.
 
 ### 3. Verify Release Checksums & Run Local Self-Audit
-When downloading a GitHub Release archive, compare its SHA-256 hash in PowerShell:
+When downloading a GitHub Release archive, compare its SHA-256 hash in PowerShell or inspect the public [`v1.0.0` VirusTotal scan report](https://www.virustotal.com/gui/file/5ad399af25f201b1afb7ea8efee7e99b4eac035aed7d42cc7c08d2b2794b1095):
 
 ```powershell
 Get-FileHash .\dawnstreamkit-v1.0.0.zip -Algorithm SHA256
