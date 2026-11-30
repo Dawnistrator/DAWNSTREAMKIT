@@ -163,8 +163,8 @@ export const FULL104_KEYS = [
 export const MOUSE_BUTTON_DEFS = {
   lmb: { w: 76, h: 106, code: 1, label: "LMB" },
   rmb: { w: 76, h: 106, code: 2, label: "RMB" },
-  mb5: { w: 16, h: 42,  code: 5, label: "MB5" },
-  mb4: { w: 16, h: 42,  code: 4, label: "MB4" },
+  mb5: { w: 14, h: 37, code: 5, label: "MB5" },
+  mb4: { w: 14, h: 37, code: 4, label: "MB4" },
 };
 
 // Complete 104-key KeyboardEvent.code -> libuiohook scan code mapping
@@ -363,8 +363,8 @@ function makeWasdMouseElements(mx, my, withDot) {
   const btns = [
     { id: "lmb", type: 3, code: 1, pos: [mx + 14, my + 4], z_level: 1, w: 76, h: 106, label: "LMB" },
     { id: "rmb", type: 3, code: 2, pos: [mx + 94, my + 4], z_level: 1, w: 76, h: 106, label: "RMB" },
-    { id: "mb5", type: 3, code: 5, pos: [mx + 2, my + 114], z_level: 1, w: 16, h: 42, label: "MB5" },
-    { id: "mb4", type: 3, code: 4, pos: [mx + 2, my + 162], z_level: 1, w: 16, h: 42, label: "MB4" },
+    { id: "mb5", type: 3, code: 5, pos: [mx + 7, my + 115], z_level: 1, w: 14, h: 37, label: "MB5" },
+    { id: "mb4", type: 3, code: 4, pos: [mx + 7, my + 154], z_level: 1, w: 14, h: 37, label: "MB4" },
   ];
   const top = [{ id: "wheel", type: 4, pos: [mx + 79, my + 26], z_level: 2, w: 26, h: 60 }];
   if (withDot) {
@@ -772,6 +772,32 @@ function traceMouseButtonPaddle(ctx, x, y, mirrored) {
   ctx.closePath();
 }
 
+function traceMouseSideButton(ctx, x, y, isUpper, pressed) {
+  const depth = pressed ? 5.6 : 7.8;
+  ctx.beginPath();
+  if (isUpper) {
+    const outerMid = 10.75 - depth;
+    const outerBot = 12.08 - depth;
+    ctx.moveTo(x + 10.25, y + 1.5);
+    ctx.bezierCurveTo(x + 11.35, y + 12.5, x + 12.15, y + 24.5, x + 12.08, y + 35.5);
+    ctx.lineTo(x + outerBot + 2.6, y + 35.5);
+    ctx.quadraticCurveTo(x + outerBot, y + 35.5, x + outerBot, y + 32.5);
+    ctx.bezierCurveTo(x + 12.15 - depth, y + 22.5, x + 11.45 - depth, y + 12.0, x + outerMid, y + 5.2);
+    ctx.quadraticCurveTo(x + outerMid, y + 1.5, x + outerMid + 3.4, y + 1.5);
+    ctx.lineTo(x + 10.25, y + 1.5);
+  } else {
+    const outerTop = 12.0 - depth;
+    const outerBot = 10.7 - depth;
+    ctx.moveTo(x + 12.0, y + 1.5);
+    ctx.bezierCurveTo(x + 11.65, y + 11.5, x + 10.6, y + 23.5, x + 10.2, y + 35.5);
+    ctx.lineTo(x + outerBot + 3.4, y + 35.5);
+    ctx.quadraticCurveTo(x + outerBot, y + 35.5, x + outerBot, y + 31.8);
+    ctx.bezierCurveTo(x + 11.2 - depth, y + 23.0, x + 11.8 - depth, y + 13.0, x + outerTop, y + 4.5);
+    ctx.quadraticCurveTo(x + outerTop, y + 1.5, x + outerTop + 2.6, y + 1.5);
+  }
+  ctx.closePath();
+}
+
 function drawClippedCell(ctx, x, y, w, h, fn) {
   ctx.save();
   ctx.beginPath();
@@ -1153,45 +1179,40 @@ function drawMouseButtonCell(ctx, spec, x, y, pressed, pal) {
       ctx.fillText(label, x + (mirrored ? 45 : 31), y + 58 + dy);
     });
   } else {
-    const bx = x + (pressed ? 3.2 : 1.2);
-    const by = y + 1.5;
-    const bw = pressed ? 12.2 : 14.2;
-    const bh = h - 3.0;
     drawClippedCell(ctx, x, y, w, h, () => {
       ctx.globalAlpha = pal.opacity;
-      roundedRectPath(ctx, bx, by, bw, bh, 4.5);
+      traceMouseSideButton(ctx, x, y, id === "mb5", pressed);
+      ctx.lineJoin = "round";
       if (pal.keyStyle === "flat") {
         ctx.fillStyle = pressed ? pal.accent : pal.keySurface;
         ctx.fill();
         ctx.lineWidth = pressed ? 1.25 : 1.2;
-        ctx.strokeStyle = pressed ? pal.accentRim : pal.borderHero;
+        ctx.strokeStyle = pressed ? pal.accentRim : pal.border;
       } else if (pal.keyStyle === "outline") {
         ctx.fillStyle = pressed ? pal.accent : rgbaStr(pal.keySurface, 0.28);
         ctx.fill();
-        ctx.lineWidth = pressed ? 1.25 : 1.5;
-        ctx.strokeStyle = pressed ? pal.accentRim : pal.borderHero;
+        ctx.lineWidth = pressed ? 1.3 : 1.5;
+        ctx.strokeStyle = pressed ? pal.accentRim : pal.border;
       } else {
-        const g = ctx.createLinearGradient(0, by, 0, by + bh);
         if (pressed) {
+          const g = ctx.createLinearGradient(0, y + 1.5, 0, y + 35.5);
           g.addColorStop(0, pal.accentTop);
           g.addColorStop(1, pal.accentBot);
+          ctx.fillStyle = g;
+          ctx.fill();
+          ctx.lineWidth = 1.25;
+          ctx.strokeStyle = pal.accentRim;
         } else {
+          const g = ctx.createLinearGradient(x + 2.5, 0, x + 12.2, 0);
           g.addColorStop(0, pal.surfaceTop);
-          g.addColorStop(1, pal.surfaceBot);
+          g.addColorStop(0.68, pal.surfaceBot);
+          g.addColorStop(1, pal.chassis);
+          ctx.fillStyle = g;
+          ctx.fill();
+          ctx.lineWidth = 1.15;
+          ctx.strokeStyle = pal.border;
         }
-        ctx.fillStyle = g;
-        ctx.fill();
-        ctx.lineWidth = pressed ? 1.2 : 1.1;
-        ctx.strokeStyle = pressed ? pal.accentRim : pal.borderHero;
       }
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(bx + 2.4, by + 8);
-      ctx.lineTo(bx + 2.4, by + bh - 8);
-      ctx.lineWidth = 1.2;
-      ctx.lineCap = "round";
-      ctx.strokeStyle = pressed ? rgbaStr(pal.pressedText, 0.55) : rgbaStr(pal.accent, 0.65);
       ctx.stroke();
     });
   }
@@ -1525,10 +1546,11 @@ export function composeFrame(ctx, atlasCanvas, layoutCfg, state, options = {}) {
       const activeSet = isKey ? state.keys : state.mouse;
       const trails = isKey ? state.keyTrails : state.mouseTrails;
       const pressed = activeSet.has(el.code);
+      const dy = el.id === "mb4" || el.id === "mb5" ? 0 : pressDepth;
 
       if (pressed) {
         if (trails) trails.delete(el.code);
-        ctx.drawImage(atlasCanvas, mx, my + mh + INNER_BORDER, mw, mh, px, py + pressDepth, mw, mh);
+        ctx.drawImage(atlasCanvas, mx, my + mh + INNER_BORDER, mw, mh, px, py + dy, mw, mh);
       } else {
         ctx.drawImage(atlasCanvas, mx, my, mw, mh, px, py, mw, mh);
         const relTime = trails && trailMs > 0 ? trails.get(el.code) : undefined;
@@ -1538,7 +1560,7 @@ export function composeFrame(ctx, atlasCanvas, layoutCfg, state, options = {}) {
             const alpha = Math.max(0, Math.min(1, 1 - elapsed / trailMs));
             ctx.save();
             ctx.globalAlpha = alpha;
-            ctx.drawImage(atlasCanvas, mx, my + mh + INNER_BORDER, mw, mh, px, py + pressDepth * alpha, mw, mh);
+            ctx.drawImage(atlasCanvas, mx, my + mh + INNER_BORDER, mw, mh, px, py + dy * alpha, mw, mh);
             ctx.restore();
             hasActiveTrails = true;
           } else {
