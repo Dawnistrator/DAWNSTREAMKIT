@@ -827,7 +827,51 @@ function drawKeyIndicatorAndLabel(ctx, spec, x, w, h, fy, fh, fw, pressed, pal) 
     textCy -= 2.0;
   }
 
+  const ARROW_GLYPHS = {
+    "\u25B2": "up",
+    "\u25BC": "down",
+    "\u25C4": "left",
+    "\u25BA": "right",
+  };
+  const textColor = pressed
+    ? pal.pressedText
+    : (kind === "hero" || spec.keyColor ? pal.keyText : (kind === "sec" ? pal.secText : pal.modText));
+
   const txt = String(label ?? "");
+  const arrowDir = ARROW_GLYPHS[txt];
+  if (arrowDir) {
+    const cx = x + w / 2;
+    const cy = textCy;
+    const r = compact ? 4.3 : 5.2;
+    const h2 = compact ? 3.7 : 4.4;
+    ctx.beginPath();
+    if (arrowDir === "up") {
+      ctx.moveTo(cx, cy - h2);
+      ctx.lineTo(cx + r, cy + h2);
+      ctx.lineTo(cx - r, cy + h2);
+    } else if (arrowDir === "down") {
+      ctx.moveTo(cx, cy + h2);
+      ctx.lineTo(cx + r, cy - h2);
+      ctx.lineTo(cx - r, cy - h2);
+    } else if (arrowDir === "left") {
+      ctx.moveTo(cx - h2, cy);
+      ctx.lineTo(cx + h2, cy - r);
+      ctx.lineTo(cx + h2, cy + r);
+    } else {
+      ctx.moveTo(cx + h2, cy);
+      ctx.lineTo(cx - h2, cy - r);
+      ctx.lineTo(cx - h2, cy + r);
+    }
+    ctx.closePath();
+    ctx.fillStyle = textColor;
+    ctx.fill();
+    ctx.lineWidth = 0.85;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = textColor;
+    ctx.stroke();
+    return;
+  }
+
   const isShort = txt.length <= 1;
   const isCondensed = !isShort;
   let fontSize;
@@ -853,9 +897,7 @@ function drawKeyIndicatorAndLabel(ctx, spec, x, w, h, fy, fh, fw, pressed, pal) 
     ctx.font = `${weight} ${fontSize}px ${family}`;
   }
 
-  ctx.fillStyle = pressed
-    ? pal.pressedText
-    : (kind === "hero" || spec.keyColor ? pal.keyText : (kind === "sec" ? pal.secText : pal.modText));
+  ctx.fillStyle = textColor;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(txt, x + w / 2, textCy + 0.5);
@@ -1008,7 +1050,7 @@ function drawMouseBodyCell(ctx, ox, oy, variant, pal) {
       ctx.stroke();
     }
 
-    ctx.strokeStyle = rgbaStr(pal.border, 0.55);
+    ctx.strokeStyle = rgbaStr(pal.border, pal.keyStyle === "sculpted" ? 0.52 : 0.38);
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(ox + 23, oy + 126);
@@ -1019,35 +1061,50 @@ function drawMouseBodyCell(ctx, ox, oy, variant, pal) {
     ctx.bezierCurveTo(ox + 163, oy + 165, ox + 162, oy + 216, ox + 136, oy + 241);
     ctx.stroke();
 
-    ctx.beginPath();
-    ctx.moveTo(ox + 15, oy + 104);
-    ctx.quadraticCurveTo(cx, oy + 114, ox + 169, oy + 104);
-    ctx.lineTo(ox + 169, oy + 40);
-    ctx.bezierCurveTo(ox + 164, oy + 14, ox + 138, oy + 5, cx, oy + 5);
-    ctx.bezierCurveTo(ox + 46, oy + 5, ox + 20, oy + 14, ox + 15, oy + 40);
-    ctx.closePath();
-    ctx.fillStyle = pal.mouseRecess;
-    ctx.fill();
+    if (pal.keyStyle !== "outline") {
+      ctx.beginPath();
+      ctx.moveTo(ox + 16, oy + 106);
+      ctx.quadraticCurveTo(cx, oy + 116, ox + 168, oy + 106);
+      ctx.lineTo(ox + 169, oy + 40);
+      ctx.bezierCurveTo(ox + 164, oy + 14, ox + 138, oy + 5, cx, oy + 5);
+      ctx.bezierCurveTo(ox + 46, oy + 5, ox + 20, oy + 14, ox + 15, oy + 40);
+      ctx.closePath();
+      ctx.fillStyle =
+        pal.keyStyle === "flat" ? mixHex(pal.keySurface, pal.chassis, 0.42) : pal.mouseRecess;
+      ctx.fill();
+    }
 
     roundedRectPath(ctx, ox + 75, oy + 21, 34, 70, 14);
-    ctx.fillStyle = pal.chassis;
-    ctx.fill();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = rgbaStr(pal.border, 0.7);
+    if (pal.keyStyle === "outline") {
+      ctx.fillStyle = rgbaStr(pal.keySurface, 0.22);
+      ctx.fill();
+      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = pal.border;
+    } else if (pal.keyStyle === "flat") {
+      ctx.fillStyle = mixHex(pal.keySurface, pal.chassis, 0.52);
+      ctx.fill();
+      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = rgbaStr(pal.border, 0.8);
+    } else {
+      ctx.fillStyle = pal.chassis;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = rgbaStr(pal.border, 0.7);
+    }
     ctx.stroke();
 
     ctx.beginPath();
     ctx.moveTo(ox + 17, oy + 106);
     ctx.quadraticCurveTo(cx, oy + 116, ox + 167, oy + 106);
-    ctx.lineWidth = 1.1;
+    ctx.lineWidth = pal.keyStyle === "outline" ? 1.25 : 1.1;
     ctx.strokeStyle = pal.border;
     ctx.stroke();
 
     roundedRectPath(ctx, cx - 8, oy + 117.5, 16, 5, 2.5);
-    ctx.fillStyle = pal.ledRing;
+    ctx.fillStyle = pal.keyStyle === "outline" ? rgbaStr(pal.ledRing, 0.45) : pal.ledRing;
     ctx.fill();
     ctx.lineWidth = 0.8;
-    ctx.strokeStyle = rgbaStr(pal.ledCore, 0.45);
+    ctx.strokeStyle = rgbaStr(pal.ledCore, pal.keyStyle === "outline" ? 0.75 : 0.45);
     ctx.stroke();
 
     roundedRectPath(ctx, cx - 4.5, oy + 119, 9, 2, 1);
@@ -1060,12 +1117,22 @@ function drawMouseBodyCell(ctx, ox, oy, variant, pal) {
       const cyPad = oy + 188;
 
       roundedRectPath(ctx, px, py, 84, 84, Math.min(16, pal.radius + 6));
-      const pg = ctx.createRadialGradient(cx, cyPad, 4, cx, cyPad, 52);
-      pg.addColorStop(0, pal.padBgInner);
-      pg.addColorStop(1, pal.padBgOuter);
-      ctx.fillStyle = pg;
-      ctx.fill();
-      ctx.lineWidth = 1.2;
+      if (pal.keyStyle === "outline") {
+        ctx.fillStyle = rgbaStr(pal.keySurface, 0.2);
+        ctx.fill();
+        ctx.lineWidth = 1.3;
+      } else if (pal.keyStyle === "flat") {
+        ctx.fillStyle = mixHex(pal.keySurface, pal.chassis, 0.32);
+        ctx.fill();
+        ctx.lineWidth = 1.2;
+      } else {
+        const pg = ctx.createRadialGradient(cx, cyPad, 4, cx, cyPad, 52);
+        pg.addColorStop(0, pal.padBgInner);
+        pg.addColorStop(1, pal.padBgOuter);
+        ctx.fillStyle = pg;
+        ctx.fill();
+        ctx.lineWidth = 1.2;
+      }
       ctx.strokeStyle = pal.border;
       ctx.stroke();
 
@@ -1253,20 +1320,38 @@ function drawWheelQuad(ctx, wx, wy, ww, wh, pal) {
       ctx.stroke();
 
       for (let ry = wy + 12; ry < wy + wh - 10; ry += 6) {
-        ctx.beginPath();
-        ctx.moveTo(fx + 6, ry);
-        ctx.lineTo(fx + ww - 6, ry);
-        ctx.lineWidth = 1.8;
-        ctx.lineCap = "round";
-        ctx.strokeStyle = pressed ? rgbaStr(pal.pressedText, 0.52) : pal.chassis;
-        ctx.stroke();
+        if (pal.keyStyle === "flat") {
+          ctx.beginPath();
+          ctx.moveTo(fx + 6, ry);
+          ctx.lineTo(fx + ww - 6, ry);
+          ctx.lineWidth = 1.5;
+          ctx.lineCap = "round";
+          ctx.strokeStyle = pressed ? rgbaStr(pal.pressedText, 0.48) : rgbaStr(pal.border, 0.9);
+          ctx.stroke();
+        } else if (pal.keyStyle === "outline") {
+          ctx.beginPath();
+          ctx.moveTo(fx + 6.5, ry);
+          ctx.lineTo(fx + ww - 6.5, ry);
+          ctx.lineWidth = 1.2;
+          ctx.lineCap = "round";
+          ctx.strokeStyle = pressed ? rgbaStr(pal.pressedText, 0.55) : rgbaStr(pal.border, 0.82);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(fx + 6, ry);
+          ctx.lineTo(fx + ww - 6, ry);
+          ctx.lineWidth = 1.8;
+          ctx.lineCap = "round";
+          ctx.strokeStyle = pressed ? rgbaStr(pal.pressedText, 0.52) : pal.chassis;
+          ctx.stroke();
 
-        ctx.beginPath();
-        ctx.moveTo(fx + 6, ry + 1.4);
-        ctx.lineTo(fx + ww - 6, ry + 1.4);
-        ctx.lineWidth = 0.8;
-        ctx.strokeStyle = pressed ? rgbaStr(pal.accentRim, 0.75) : rgbaStr(pal.highlight, 0.7);
-        ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(fx + 6, ry + 1.4);
+          ctx.lineTo(fx + ww - 6, ry + 1.4);
+          ctx.lineWidth = 0.8;
+          ctx.strokeStyle = pressed ? rgbaStr(pal.accentRim, 0.75) : rgbaStr(pal.highlight, 0.7);
+          ctx.stroke();
+        }
       }
     });
   }
@@ -1293,10 +1378,10 @@ function drawWheelQuad(ctx, wx, wy, ww, wh, pal) {
         }
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
-        ctx.lineWidth = 3.6;
-        ctx.strokeStyle = rgbaStr(pal.chassis, 0.75);
+        ctx.lineWidth = 3.0;
+        ctx.strokeStyle = rgbaStr(pal.chassis, 0.65);
         ctx.stroke();
-        ctx.lineWidth = 2.0;
+        ctx.lineWidth = 1.9;
         ctx.strokeStyle = offset === 0 ? pal.accentRim : pal.accent;
         ctx.stroke();
       };
@@ -1312,18 +1397,47 @@ function drawMouseDotCell(ctx, x, y, w, h, pal) {
   const cx = x + w / 2;
   const cy = y + h / 2;
   drawClippedCell(ctx, x, y, w, h, () => {
-    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 7.5);
-    g.addColorStop(0, "#FFFFFF");
-    g.addColorStop(0.34, rgbaStr(pal.accent, 0.95));
-    g.addColorStop(0.7, rgbaStr(pal.accent, 0.35));
+    if (pal.keyStyle === "outline") {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 5.0, 0, Math.PI * 2);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = pal.accent;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 2.0, 0, Math.PI * 2);
+      ctx.fillStyle = pal.accent;
+      ctx.fill();
+      return;
+    }
+
+    if (pal.keyStyle === "flat") {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4.6, 0, Math.PI * 2);
+      ctx.fillStyle = pal.accent;
+      ctx.fill();
+      ctx.lineWidth = 1.0;
+      ctx.strokeStyle = pal.accentRim;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 1.6, 0, Math.PI * 2);
+      ctx.fillStyle = pal.pressedText;
+      ctx.fill();
+      return;
+    }
+
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 6.8);
+    g.addColorStop(0, rgbaStr(pal.accent, 0.55));
+    g.addColorStop(0.3, rgbaStr(pal.accent, 0.38));
     g.addColorStop(1, rgbaStr(pal.accent, 0));
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(cx, cy, 7.5, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 6.8, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.beginPath();
-    ctx.arc(cx, cy, 3.8, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 4.0, 0, Math.PI * 2);
     ctx.fillStyle = pal.accent;
     ctx.fill();
     ctx.lineWidth = 0.9;
@@ -1332,7 +1446,7 @@ function drawMouseDotCell(ctx, x, y, w, h, pal) {
 
     ctx.beginPath();
     ctx.arc(cx, cy, 1.4, 0, Math.PI * 2);
-    ctx.fillStyle = "#FFFFFF";
+    ctx.fillStyle = pal.pressedText;
     ctx.fill();
   });
 }
@@ -1546,7 +1660,12 @@ export function composeFrame(ctx, atlasCanvas, layoutCfg, state, options = {}) {
       const activeSet = isKey ? state.keys : state.mouse;
       const trails = isKey ? state.keyTrails : state.mouseTrails;
       const pressed = activeSet.has(el.code);
-      const dy = el.id === "mb4" || el.id === "mb5" ? 0 : pressDepth;
+      const dy =
+        el.id === "mb4" || el.id === "mb5"
+          ? 0
+          : el.id === "lmb" || el.id === "rmb"
+            ? Math.min(1, pressDepth)
+            : pressDepth;
 
       if (pressed) {
         if (trails) trails.delete(el.code);

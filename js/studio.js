@@ -47,6 +47,7 @@ const state = {
   customColors: {},
   customizeMode: false,
   selectedKeyId: null,
+  hoveredKeyId: null,
   themeId: "obsidian",
   keyStyle: "sculpted",
   colors: {
@@ -312,6 +313,7 @@ function applyProfileToState(profile) {
   state.customLabels = { ...clean.customLabels };
   state.customColors = { ...clean.customColors };
   state.selectedKeyId = null;
+  state.hoveredKeyId = null;
   state.themeId = clean.themeId;
   state.colors = { ...clean.colors };
   state.keyStyle = resolveKeyStyle(clean.keyStyle);
@@ -480,6 +482,8 @@ function updateContrastReadout() {
   const fmt = (r) => `${r.toFixed(1)}:1 (${r >= 4.5 ? "AA" : "Low"})`;
   els.idleContrastChip.innerHTML = `Idle Text Contrast: <strong>${fmt(idleR)}</strong>`;
   els.activeContrastChip.innerHTML = `Active Text Contrast: <strong>${fmt(activeR)}</strong>`;
+  els.idleContrastChip.dataset.level = idleR >= 4.5 ? "aa" : "low";
+  els.activeContrastChip.dataset.level = activeR >= 4.5 ? "aa" : "low";
 }
 
 function syncZonesUI() {
@@ -620,24 +624,47 @@ function syncSelectedKeyBar() {
   els.toggleHideKeyBtn.textContent = ctrl.hidden ? "Show Key" : "Hide Key";
 }
 
-function handleStageCanvasClick(e) {
-  if (!state.customizeMode || !builtLayout) return;
+function hitTestControl(e) {
+  if (!state.customizeMode || !builtLayout) return null;
   const rect = els.stageCanvas.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return;
+  if (rect.width <= 0 || rect.height <= 0) return null;
 
   const scaleX = els.stageCanvas.width / rect.width;
   const scaleY = els.stageCanvas.height / rect.height;
   const cx = (e.clientX - rect.left) * scaleX;
   const cy = (e.clientY - rect.top) * scaleY;
 
-  const hit = builtLayout.allControls.find(
-    (c) => cx >= c.x && cx <= c.x + c.w && cy >= c.y && cy <= c.y + c.h
+  return (
+    builtLayout.allControls.find(
+      (c) => cx >= c.x && cx <= c.x + c.w && cy >= c.y && cy <= c.y + c.h
+    ) || null
   );
+}
+
+function handleStageCanvasClick(e) {
+  const hit = hitTestControl(e);
   if (!hit) return;
 
   state.selectedKeyId = hit.id;
   syncSelectedKeyBar();
   dirty = true;
+}
+
+function handleStageCanvasMove(e) {
+  if (!state.customizeMode || !builtLayout) return;
+  const hit = hitTestControl(e);
+  const nextHover = hit ? hit.id : null;
+  if (nextHover !== state.hoveredKeyId) {
+    state.hoveredKeyId = nextHover;
+    dirty = true;
+  }
+}
+
+function handleStageCanvasLeave() {
+  if (state.hoveredKeyId !== null) {
+    state.hoveredKeyId = null;
+    dirty = true;
+  }
 }
 
 function drawCustomizeOverlay() {
@@ -650,6 +677,14 @@ function drawCustomizeOverlay() {
       stageCtx.lineWidth = 1.5;
       stageCtx.beginPath();
       stageCtx.roundRect(ctrl.x + 1, ctrl.y + 1, ctrl.w - 2, ctrl.h - 2, 6);
+      stageCtx.stroke();
+    }
+    if (ctrl.id === state.hoveredKeyId && ctrl.id !== state.selectedKeyId) {
+      stageCtx.setLineDash([]);
+      stageCtx.strokeStyle = "rgba(245, 158, 11, 0.55)";
+      stageCtx.lineWidth = 1.6;
+      stageCtx.beginPath();
+      stageCtx.roundRect(ctrl.x - 1, ctrl.y - 1, ctrl.w + 2, ctrl.h + 2, 7);
       stageCtx.stroke();
     }
     if (ctrl.id === state.selectedKeyId) {
@@ -683,6 +718,7 @@ function renderPresetCards() {
         state.zones = { ...p.defaultZones };
       }
       state.selectedKeyId = null;
+      state.hoveredKeyId = null;
       for (const b of els.presetList.querySelectorAll(".preset-card")) {
         b.setAttribute("aria-pressed", String(b.dataset.file === p.filename));
       }
@@ -1366,6 +1402,9 @@ function boot() {
 
     els.customizeBtn.addEventListener("click", () => {
       state.customizeMode = !state.customizeMode;
+      if (!state.customizeMode) {
+        state.hoveredKeyId = null;
+      }
       if (state.customizeMode && state.view === "atlas") {
         state.view = "overlay";
         updateViewMode();
@@ -1376,6 +1415,8 @@ function boot() {
     });
 
     els.stageCanvas.addEventListener("click", handleStageCanvasClick);
+    els.stageCanvas.addEventListener("pointermove", handleStageCanvasMove);
+    els.stageCanvas.addEventListener("pointerleave", handleStageCanvasLeave);
 
     els.keyLabelInput.addEventListener("input", () => {
       if (!state.selectedKeyId) return;
